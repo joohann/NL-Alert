@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="FieldLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">18dp</item>
+        <item name="android:textColor">@color/nl_white_72</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="FieldInput">
+        <item name="android:layout_width">560dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:background">@drawable/bg_field</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingVertical">12dp</item>
+        <item name="android:textColor">@color/nl_white</item>
+        <item name="android:textColorHint">@color/nl_white_60</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="FieldSwitch">
+        <item name="android:layout_width">560dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">22dp</item>
+        <item name="android:paddingVertical">8dp</item>
+        <item name="android:textColor">@color/nl_white</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+</resources>

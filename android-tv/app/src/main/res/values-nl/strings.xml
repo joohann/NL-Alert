@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NL-Alert</string>
+
+    <string name="header_sub">Noodmelding voor jouw gebied</string>
+    <string name="map_caption">Getroffen gebied</string>
+
+    <string name="status_connecting">Verbinden met Home Assistant…</string>
+    <string name="status_watching">Luistert op meldingen</string>
+    <string name="status_not_configured">Nog niet ingesteld</string>
+    <string name="status_no_alerts">Geen actieve meldingen</string>
+    <string name="main_hint_configured">Deze tv toont een melding fullscreen zodra er een binnenkomt.</string>
+    <string name="main_hint_setup">Scan een QR-code met je telefoon om deze tv aan Home Assistant te koppelen.</string>
+    <string name="btn_settings">Instellingen</string>
+    <string name="btn_test">Voorbeeld tonen</string>
+    <string name="btn_connect">Koppelen</string>
+
+    <!-- Koppelen via QR -->
+    <string name="onb_searching">Home Assistant zoeken…</string>
+    <string name="onb_searching_sub">We vinden je server automatisch op dit netwerk.</string>
+    <string name="onb_not_found">Geen Home Assistant gevonden</string>
+    <string name="onb_not_found_sub">Vul je Home Assistant-adres in om verder te gaan.</string>
+    <string name="onb_scan">Scan om te koppelen</string>
+    <string name="onb_scan_sub">Scan deze code met je telefoon om in te loggen. Geen getyp op de afstandsbediening.</string>
+    <string name="onb_step1">Richt je telefooncamera op de code</string>
+    <string name="onb_step2">Log in bij Home Assistant</string>
+    <string name="onb_step3">Geef akkoord, de tv koppelt zichzelf</string>
+    <string name="onb_finishing">Tv koppelen…</string>
+    <string name="onb_failed">Koppelen mislukt</string>
+    <string name="onb_exchange_failed">Inloggen kon niet worden afgerond. Probeer het opnieuw.</string>
+    <string name="onb_no_network">Geen netwerkverbinding gevonden op deze tv.</string>
+    <string name="onb_server_failed">De lokale koppeldienst kon niet starten.</string>
+    <string name="onb_manual_name">Home Assistant</string>
+    <string name="onb_manual_hint">http://homeassistant.local:8123</string>
+    <string name="onb_manual_btn">Verder</string>
+    <string name="onb_cancel">Annuleren</string>
+
+    <!-- Disclaimer (bij eerste koppeling, terug te lezen in instellingen) -->
+    <string name="disc_h1">Geen officiële integratie</string>
+    <string name="disc_b1">Dit is een project van een particulier en heeft geen enkele band met de Rijksoverheid, het ministerie van Justitie en Veiligheid of de veiligheidsregio\'s.</string>
+    <string name="disc_h2">Niet leidend</string>
+    <string name="disc_b2">Vertrouw hier nooit alleen op. NL-Alert op je telefoon, de sirene en de officiële kanalen blijven leidend. Deze integratie kan uitvallen door een storing, een internetprobleem of een speaker die niet reageert.</string>
+    <string name="disc_ack">Ik begrijp het</string>
+    <string name="disc_close">Sluiten</string>
+
+    <string name="settings_title">Instellingen</string>
+    <string name="btn_disclaimer">Disclaimer lezen</string>
+    <string name="settings_section_connection">Verbinding</string>
+    <string name="settings_section_display">Weergave</string>
+    <string name="opt_sound_title">Geluid bij een melding</string>
+    <string name="opt_sound_desc">Speelt een alarm zolang de melding staat.</string>
+    <string name="opt_map_title">Kaart van je gebied</string>
+    <string name="opt_map_desc">Toont een kaart op het meldingsscherm.</string>
+    <string name="settings_connected">Gekoppeld met %1$s</string>
+    <string name="settings_not_paired">Nog niet gekoppeld</string>
+    <string name="btn_repair">Opnieuw koppelen</string>
+
+    <string name="badge_urgent">ZEER URGENT</string>
+    <string name="badge_national">LANDELIJK</string>
+    <string name="badge_test">TEST</string>
+    <string name="area_local">Jouw gebied</string>
+    <string name="area_national">Nederland</string>
+    <string name="area_test">Maandelijkse sirenetest</string>
+    <string name="btn_dismiss">Sluiten</string>
+    <string name="footer_note">Verschijnt automatisch en keert terug naar je vorige bron als de melding voorbij is.</string>
+    <string name="preview_message">Dit is een voorbeeld van hoe een NL-Alert op je tv verschijnt. Blijf rustig en volg bij een echte melding de instructies op.</string>
+
+    <string name="channel_monitor">Meldingsbewaking</string>
+</resources>

@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sized for the TV's 960x540dp canvas (1080p at density 320). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_ground">
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="48dp"
+        android:paddingVertical="32dp">
+
+        <!-- Left: logo, status and numbered steps -->
+        <LinearLayout
+            android:layout_width="430dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="200dp"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/nl_alert_logo_hor" />
+
+            <TextView
+                android:id="@+id/tvOnbStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:textColor="@color/nl_white"
+                android:textSize="28sp" />
+
+            <TextView
+                android:id="@+id/tvOnbSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingMultiplier="1.2"
+                android:textColor="@color/nl_white_72"
+                android:textSize="15sp" />
+
+            <LinearLayout
+                android:id="@+id/stepsGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:background="@drawable/bg_step_num"
+                        android:gravity="center"
+                        android:text="1"
+                        android:textColor="@color/nl_black"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:text="@string/onb_step1"
+                        android:textColor="@color/nl_white"
+                        android:textSize="16sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:background="@drawable/bg_step_num"
+                        android:gravity="center"
+                        android:text="2"
+                        android:textColor="@color/nl_black"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:text="@string/onb_step2"
+                        android:textColor="@color/nl_white"
+                        android:textSize="16sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:background="@drawable/bg_step_num"
+                        android:gravity="center"
+                        android:text="3"
+                        android:textColor="@color/nl_black"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:text="@string/onb_step3"
+                        android:textColor="@color/nl_white"
+                        android:textSize="16sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/progress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:indeterminateTint="@color/nl_yellow"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/manualGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/etManualUrl"
+                    style="@style/FieldInput"
+                    android:hint="@string/onb_manual_hint"
+                    android:inputType="textUri" />
+
+                <Button
+                    android:id="@+id/btnManual"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_button"
+                    android:minWidth="160dp"
+                    android:paddingHorizontal="22dp"
+                    android:paddingVertical="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/onb_manual_btn"
+                    android:textAllCaps="false"
+                    android:textColor="@color/btn_text_color"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnCancel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:background="@drawable/bg_button"
+                android:minWidth="140dp"
+                android:paddingHorizontal="22dp"
+                android:paddingVertical="10dp"
+                android:stateListAnimator="@null"
+                android:text="@string/onb_cancel"
+                android:textAllCaps="false"
+                android:textColor="@color/btn_text_color"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <!-- Right: QR on a glass card -->
+        <LinearLayout
+            android:id="@+id/qrCard"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="44dp"
+            android:background="@drawable/bg_panel"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="22dp"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="300dp"
+                android:layout_height="300dp"
+                android:background="@drawable/bg_qr"
+                android:padding="16dp">
+
+                <ImageView
+                    android:id="@+id/imgQr"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="@string/onb_scan" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvServerPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_pill_outline"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="7dp"
+                android:textColor="@color/nl_white"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

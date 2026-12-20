@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NL-Alert mark only (flag + hatching), no wordmark. Same geometry and group
+     translate as nl_alert_logo_hor, but the viewport is cropped to the mark so
+     the "nl-alert" lettering is dropped. The flag keeps its yellow; the
+     hatching is white (diapositief), for use on the dark ground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="54dp"
+    android:viewportWidth="84.49"
+    android:viewportHeight="38.06">
+    <group android:translateX="-7.13" android:translateY="-40.34">
+        <path android:fillColor="@color/nl_white" android:pathData="M 91.62,78.39 L 91.62,72.77 L 86.04,78.39 Z" />
+        <path android:fillColor="@color/nl_white" android:pathData="M 79.95,78.39 L 91.62,66.65 L 91.62,61.02 L 74.36,78.39 Z" />
+        <path android:fillColor="@color/nl_white" android:pathData="M 68.28,78.39 L 91.62,54.9 L 91.62,49.27 L 62.69,78.39 Z" />
+        <path android:fillColor="@color/nl_white" android:pathData="M 53.82,78.39 L 56.61,78.39 L 91.62,43.15 L 91.62,40.34 L 88.83,40.34 L 53.82,75.58 Z" />
+        <path android:fillColor="@color/nl_white" android:pathData="M 53.82,69.46 L 82.75,40.34 L 77.16,40.34 L 53.82,63.83 Z" />
+        <path android:fillColor="@color/nl_white" android:pathData="M 53.82,57.71 L 71.08,40.34 L 65.49,40.34 L 53.82,52.08 Z" />
+        <path android:fillColor="@color/nl_white" android:pathData="M 59.41,40.34 L 53.82,40.34 L 53.82,45.96 Z" />
+        <path android:fillColor="@color/nl_flag" android:pathData="M 44.93,78.4 L 63.84,59.37 L 44.93,40.35 L 7.13,40.35 L 7.13,78.4 Z" />
+    </group>
+</vector>

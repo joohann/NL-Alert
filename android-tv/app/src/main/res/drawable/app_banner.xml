@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV home-row banner (xhdpi 320x180). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <drawable android:drawable="@drawable/bg_ground" />
+    </item>
+    <!-- Mark only, no wordmark, to match the launcher icon. -->
+    <item
+        android:drawable="@drawable/nl_alert_mark"
+        android:gravity="center" />
+</layer-list>

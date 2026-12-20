@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark ground with the yellow Liquid Glass ambient wash from the panel. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <color android:color="@color/nl_ground" />
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerX="0.06"
+                android:centerY="0.0"
+                android:gradientRadius="640dp"
+                android:startColor="#59FFE500"
+                android:endColor="#00FFE500" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerX="1.0"
+                android:centerY="0.24"
+                android:gradientRadius="520dp"
+                android:startColor="#38FFE500"
+                android:endColor="#00FFE500" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerX="0.5"
+                android:centerY="1.1"
+                android:gradientRadius="560dp"
+                android:startColor="#2BFFE500"
+                android:endColor="#00FFE500" />
+        </shape>
+    </item>
+</layer-list>

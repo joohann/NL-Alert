@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nl_yellow">#FFE500</color>
+    <color name="nl_flag">#F9E11E</color>
+    <color name="nl_black">#111111</color>
+    <color name="nl_ground">#0D0F12</color>
+    <color name="nl_white">#FFFFFF</color>
+    <color name="nl_white_72">#B8FFFFFF</color>
+    <color name="nl_white_60">#99FFFFFF</color>
+    <color name="nl_panel">#12FFFFFF</color>
+    <color name="nl_panel_border">#24FFFFFF</color>
+    <color name="nl_field">#1AFFFFFF</color>
+    <color name="nl_green">#7BC47F</color>
+    <color name="nl_green_bg">#13331F</color>
+    <color name="nl_red">#E24B4A</color>
+</resources>

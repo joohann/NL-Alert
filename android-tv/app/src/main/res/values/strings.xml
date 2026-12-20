@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rename the app here and in build.gradle.kts applicationId. -->
+    <string name="app_name">NL-Alert</string>
+
+    <string name="header_sub">Emergency alert for your area</string>
+    <string name="map_caption">Affected area</string>
+
+    <!-- Status / main screen -->
+    <string name="status_connecting">Connecting to Home Assistant…</string>
+    <string name="status_watching">Watching for alerts</string>
+    <string name="status_not_configured">Not set up yet</string>
+    <string name="status_no_alerts">No active alerts</string>
+    <string name="main_hint_configured">This TV shows an alert full screen the moment one comes in.</string>
+    <string name="main_hint_setup">Scan a QR code with your phone to connect this TV to Home Assistant.</string>
+    <string name="btn_settings">Settings</string>
+    <string name="btn_test">Preview alert</string>
+    <string name="btn_connect">Connect</string>
+
+    <!-- Onboarding / QR pairing -->
+    <string name="onb_searching">Looking for Home Assistant…</string>
+    <string name="onb_searching_sub">Finding your server on this network automatically.</string>
+    <string name="onb_not_found">No Home Assistant found</string>
+    <string name="onb_not_found_sub">Enter your Home Assistant address to continue.</string>
+    <string name="onb_scan">Scan to connect</string>
+    <string name="onb_scan_sub">Scan this code with your phone to sign in. No typing on the remote.</string>
+    <string name="onb_step1">Point your phone camera at the code</string>
+    <string name="onb_step2">Sign in to Home Assistant</string>
+    <string name="onb_step3">Approve, and your TV links itself</string>
+    <string name="onb_finishing">Linking your TV…</string>
+    <string name="onb_failed">Pairing failed</string>
+    <string name="onb_exchange_failed">Could not finish signing in. Try again.</string>
+    <string name="onb_no_network">No network connection found on this TV.</string>
+    <string name="onb_server_failed">Could not start the local pairing service.</string>
+    <string name="onb_manual_name">Home Assistant</string>
+    <string name="onb_manual_hint">http://homeassistant.local:8123</string>
+    <string name="onb_manual_btn">Continue</string>
+    <string name="onb_cancel">Cancel</string>
+
+    <!-- Disclaimer (shown at first pairing, re-readable in settings) -->
+    <string name="disc_h1">Not an official integration</string>
+    <string name="disc_b1">This is a private individual\'s project with no affiliation whatsoever to the Dutch government, the Ministry of Justice and Security, or the safety regions.</string>
+    <string name="disc_h2">Not authoritative</string>
+    <string name="disc_b2">Never rely on this alone. NL-Alert on your phone, the siren, and the official channels remain authoritative. This integration can fail due to an outage, an internet problem, or a speaker that does not respond.</string>
+    <string name="disc_ack">I understand</string>
+    <string name="disc_close">Close</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="btn_disclaimer">Read the disclaimer</string>
+    <string name="settings_section_connection">Connection</string>
+    <string name="settings_section_display">Display</string>
+    <string name="opt_sound_title">Sound with an alert</string>
+    <string name="opt_sound_desc">Plays an alarm while the alert is on screen.</string>
+    <string name="opt_map_title">Map of your area</string>
+    <string name="opt_map_desc">Shows a map on the alert screen.</string>
+    <string name="settings_connected">Connected to %1$s</string>
+    <string name="settings_not_paired">Not paired yet</string>
+    <string name="btn_repair">Pair again</string>
+
+    <!-- Alert screen -->
+    <string name="badge_urgent">VERY URGENT</string>
+    <string name="badge_national">NATIONWIDE</string>
+    <string name="badge_test">TEST</string>
+    <string name="area_local">Your area</string>
+    <string name="area_national">The Netherlands</string>
+    <string name="area_test">Monthly siren test</string>
+    <string name="btn_dismiss">Dismiss</string>
+    <string name="footer_note">Shows automatically and returns to your last source when the alert is over.</string>
+    <string name="preview_message">This is a preview of how an NL-Alert looks on your TV. Stay calm and follow the instructions in a real alert.</string>
+
+    <!-- Notification -->
+    <string name="channel_monitor">Alert monitor</string>
+</resources>
