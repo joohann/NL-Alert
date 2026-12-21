@@ -69,16 +69,6 @@ from .const import (
     CONF_ALARM_DURATION,
     CONF_ALARM_SOUND_URL,
     CONF_ANNOUNCE_LANGUAGE,
-    BETA_TV,
-    CONF_BETA_FEATURES,
-    CONF_CAST_AT_NIGHT,
-    CONF_CAST_DASHBOARD,
-    CONF_CAST_ENABLED,
-    CONF_CAST_ENTITIES,
-    CONF_CAST_ENTITY,
-    CONF_CAST_POWER_ENTITIES,
-    CONF_CAST_TURN_ON,
-    CONF_CAST_VIEW,
     CONF_MEDIA_PLAYERS,
     CONF_NIGHT_ALARM_SOUND_URL,
     CONF_NIGHT_ENABLED,
@@ -104,9 +94,6 @@ from .const import (
     CONF_VOLUME_PCT,
     DEFAULT_SIREN_DURATION,
     SIREN_FEATURE_DURATION,
-    CAST_ASLEEP_STATES,
-    CAST_WAKE_TIMEOUT,
-    MEDIA_PLAYER_FEATURE_TURN_ON,
     DEFAULT_ALARM_DURATION,
     DEFAULT_NIGHT_END,
     DEFAULT_NIGHT_START,
@@ -122,7 +109,6 @@ from .const import (
     SPEECH_URL_PATH,
     TEST_ALARM,
     TEST_ANNOUNCEMENT,
-    TEST_CAST,
     TEST_FULL,
     TEST_NOTIFY,
 )
@@ -1361,212 +1347,6 @@ async def _async_speak(
     return results
 
 
-def cast_targets(options: dict[str, Any]) -> list[str]:
-    """The TVs to cast to.
-
-    ``cast_entities`` is a list; ``cast_entity`` is the single-value key this
-    setting started out as and is still honoured so an existing config keeps
-    working after the upgrade.
-    """
-    targets = _as_list(options.get(CONF_CAST_ENTITIES))
-    if not targets:
-        targets = _as_list(options.get(CONF_CAST_ENTITY))
-    return targets
-
-
-def beta_enabled(options: dict[str, Any], feature: str) -> bool:
-    """Is a beta feature switched on?
-
-    Unset means the install predates beta features. Someone who already had
-    casting on keeps it: moving TV behind a beta switch must not silently
-    stop a TV that worked the day before the update.
-    """
-    chosen = options.get(CONF_BETA_FEATURES)
-    if chosen is None:
-        return feature == BETA_TV and bool(options.get(CONF_CAST_ENABLED))
-    return feature in _as_list(chosen)
-
-
-def should_cast(hass: HomeAssistant, options: dict[str, Any]) -> tuple[bool, str]:
-    """Should this alert go to the TV(s)? Returns (yes, reason-when-no)."""
-    # First, so hiding the TV section can never leave casting running unseen.
-    if not beta_enabled(options, BETA_TV):
-        return False, "TV staat uit onder Beta."
-    if not options.get(CONF_CAST_ENABLED):
-        return False, "Casten naar de TV staat uit."
-    if not cast_targets(options):
-        return False, "Geen TV gekozen."
-    if not options.get(CONF_CAST_VIEW):
-        return False, "Geen view ingesteld om te casten."
-    if is_night(hass, options) and not options.get(CONF_CAST_AT_NIGHT, False):
-        return False, "Nachtmodus: er gaat niets naar de TV."
-    return True, ""
-
-
-def _supports_turn_on(hass: HomeAssistant, entity_id: str) -> bool:
-    """Does this media_player advertise TURN_ON?"""
-    state = hass.states.get(entity_id)
-    if state is None:
-        return False
-    try:
-        features = int(state.attributes.get("supported_features") or 0)
-    except (TypeError, ValueError):
-        return False
-    return bool(features & MEDIA_PLAYER_FEATURE_TURN_ON)
-
-
-async def _async_wake_tvs(
-    hass: HomeAssistant, options: dict[str, Any]
-) -> list[dict[str, str]]:
-    """Power on the TVs before casting, and wait until they respond.
-
-    Casting to a set that is fully off usually shows nothing: the cast
-    receiver is not running yet, and HDMI-CEC wake-on-cast is unreliable on
-    Philips/Android TVs. Turning it on first — and giving it a moment — is
-    the difference between "it works" and "nothing happened".
-    """
-    if not options.get(CONF_CAST_TURN_ON, True):
-        return []
-
-    results: list[dict[str, str]] = []
-    targets = cast_targets(options)
-    asleep = [
-        entity
-        for entity in targets
-        if (state := hass.states.get(entity)) is not None
-        and state.state in CAST_ASLEEP_STATES
-    ]
-
-    # Extra power entities first: a remote or CEC switch usually wakes the set
-    # that the cast entity itself can't. homeassistant.turn_on dispatches to
-    # whatever domain each entity belongs to, so this works for remote.*,
-    # media_player.*, switch.* and script.* alike.
-    extras = _as_list(options.get(CONF_CAST_POWER_ENTITIES))
-    if extras and asleep:
-        try:
-            await hass.services.async_call(
-                "homeassistant", "turn_on", {"entity_id": extras}, blocking=True
-            )
-            results.append(
-                _step("cast", "ok", "Aangezet via " + ", ".join(extras) + ".")
-            )
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.warning("NL-Alert: aanzetten via %s mislukt: %s", extras, err)
-            results.append(
-                _step("cast", "warning", f"Aanzetten via {extras} mislukt: {err}")
-            )
-
-    wakeable = [e for e in asleep if _supports_turn_on(hass, e)]
-    if wakeable:
-        try:
-            await hass.services.async_call(
-                "media_player", "turn_on", {"entity_id": wakeable}, blocking=True
-            )
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.warning("NL-Alert: TV aanzetten mislukt: %s", err)
-            results.append(_step("cast", "warning", f"TV aanzetten mislukt: {err}"))
-
-    if not asleep:
-        return results
-    if not extras and not wakeable:
-        results.append(
-            _step(
-                "cast",
-                "warning",
-                "TV staat uit en kan niet worden aangezet — kies bij "
-                "'Aanzetten via' een entiteit die dat wel kan "
-                "(bijv. de Android TV remote).",
-            )
-        )
-        return results
-
-    # Give the set time to boot far enough to accept a cast.
-    deadline = time.monotonic() + CAST_WAKE_TIMEOUT
-    while time.monotonic() < deadline:
-        still_off = [
-            entity
-            for entity in asleep
-            if (state := hass.states.get(entity)) is None
-            or state.state in CAST_ASLEEP_STATES
-        ]
-        if not still_off:
-            return results
-        await asyncio.sleep(1)
-
-    results.append(
-        _step(
-            "cast",
-            "warning",
-            f"TV was na {CAST_WAKE_TIMEOUT}s nog niet wakker; casten wordt "
-            "toch geprobeerd.",
-        )
-    )
-    return results
-
-
-async def _async_cast(
-    hass: HomeAssistant, options: dict[str, Any]
-) -> list[dict[str, str]]:
-    """Show the configured Lovelace view on the configured Chromecast."""
-    allowed, reason = should_cast(hass, options)
-    if not allowed:
-        return [_step("cast", "skipped", reason)]
-
-    if not hass.services.has_service("cast", "show_lovelace_view"):
-        return [
-            _step(
-                "cast",
-                "error",
-                "De Google Cast-integratie is niet actief in Home Assistant.",
-            )
-        ]
-
-    view = options.get(CONF_CAST_VIEW)
-    dashboard = options.get(CONF_CAST_DASHBOARD)
-    where = f"{dashboard}/" if dashboard else ""
-
-    results: list[dict[str, str]] = await _async_wake_tvs(hass, options)
-    reached: list[str] = []
-    # cast.show_lovelace_view takes a single entity_id (cv.entity_id), so
-    # several TVs means several calls. One failing TV must not stop the rest.
-    for entity in cast_targets(options):
-        if hass.states.get(entity) is None:
-            results.append(
-                _step("cast", "error", f"De TV {entity} bestaat niet (meer).")
-            )
-            continue
-
-        data: dict[str, Any] = {"entity_id": entity, "view_path": view}
-        if dashboard:
-            data["dashboard_path"] = dashboard
-
-        try:
-            await hass.services.async_call(
-                "cast", "show_lovelace_view", data, blocking=True
-            )
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.exception("NL-Alert: casten naar %s mislukt", entity)
-            # The usual cause is the instance not being reachable over HTTPS,
-            # which HA Cast requires; say so rather than only echoing the error.
-            results.append(
-                _step(
-                    "cast",
-                    "error",
-                    f"{entity}: {err} — HA Cast vereist dat je instantie via "
-                    "HTTPS bereikbaar is (Nabu Casa Cloud of een eigen externe "
-                    "URL met geldig certificaat).",
-                )
-            )
-        else:
-            reached.append(entity)
-
-    if reached:
-        results.append(
-            _step("cast", "ok", f"{where}{view} op " + ", ".join(reached) + ".")
-        )
-    return results
-
-
 def _critical_notify_data() -> dict[str, Any]:
     """Extra ``data`` asking the companion apps for a critical alert.
 
@@ -1755,7 +1535,6 @@ async def async_dispatch_alert(
         results.extend(await _async_speak(hass, options, full_message))
 
     results.extend(await _async_notify(hass, options, title, message))
-    results.extend(await _async_cast(hass, options))
     results.extend(await _async_launch_tvs(hass, options))
 
     if has_errors(results):
@@ -1769,7 +1548,7 @@ async def async_run_test(
     kind: str = TEST_FULL,
     message: str | None = None,
 ) -> list[dict[str, str]]:
-    """Run one of the four tests and return its step results."""
+    """Run one of the tests and return its step results."""
     if kind == TEST_FULL:
         return await async_dispatch_alert(hass, options, make_test_alert(message))
 
@@ -1796,12 +1575,6 @@ async def async_run_test(
         return await _async_notify(
             hass, options, "NL-Alert (TEST)", _dutch_part(full_message)
         )
-
-    if kind == TEST_CAST:
-        # Deliberately runs through the same gate as a real alert, so a
-        # "skipped: nachtmodus" here is the truth about tonight, not a
-        # different code path pretending everything is fine.
-        return await _async_cast(hass, options)
 
     return [_step(kind, "error", f"Onbekend testtype: {kind}")]
 

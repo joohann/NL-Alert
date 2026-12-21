@@ -50,12 +50,10 @@ from .const import (
     DOMAIN,
     DEFAULT_MAP_ATTRIBUTION,
     DEFAULT_MAP_TILE_URL,
-    MEDIA_PLAYER_FEATURE_TURN_ON,
     NL_BOUNDS,
     POLLING_CHOICES,
     TEST_ALARM,
     TEST_ANNOUNCEMENT,
-    TEST_CAST,
     TEST_FULL,
     TEST_NOTIFY,
 )
@@ -85,7 +83,6 @@ _WRITABLE_KEYS = {
     "z2m_base_topic",
     "location_input",
     "location_address",
-    "beta_enabled",
     "night_enabled",
     "night_start",
     "night_end",
@@ -102,15 +99,6 @@ _WRITABLE_KEYS = {
     "notify_services",
     "notify_critical",
     "notify_tts_targets",
-    "beta_features",
-    "cast_enabled",
-    "cast_entities",
-    "cast_entity",
-    "cast_dashboard_path",
-    "cast_view_path",
-    "cast_at_night",
-    "cast_turn_on",
-    "cast_power_entities",
     "siren_test_enabled",
     "siren_test_lead",
     "siren_test_text_nl",
@@ -263,12 +251,7 @@ async def ws_save_config(hass: HomeAssistant, connection, msg) -> None:
 )
 @callback
 def ws_list_media_players(hass: HomeAssistant, connection, msg) -> None:
-    """Return all media_player entities for the speaker and TV pickers.
-
-    ``platform`` rides along so the panel can offer only Chromecast-capable
-    devices for casting — cast.show_lovelace_view works with the cast
-    integration and nothing else.
-    """
+    """Return all media_player entities for the speaker picker."""
     registry = er.async_get(hass)
     items = []
     for state in hass.states.async_all("media_player"):
@@ -468,42 +451,6 @@ def ws_siren_devices(hass: HomeAssistant, connection, msg) -> None:
 
 
 @websocket_api.websocket_command(
-    {
-        vol.Required("type"): "nl_alert/list_power_entities"}
-)
-@callback
-def ws_list_power_entities(hass: HomeAssistant, connection, msg) -> None:
-    """Entities that can wake a TV before casting.
-
-    remote.* (an Android TV remote wakes the set the cast entity can't) plus
-    any media_player that advertises TURN_ON. Kept short on purpose — this is
-    a picker, not an entity browser.
-    """
-    items = []
-    for state in hass.states.async_all("remote"):
-        items.append(
-            {
-                "entity_id": state.entity_id,
-                "name": state.attributes.get("friendly_name") or state.entity_id,
-            }
-        )
-    for state in hass.states.async_all("media_player"):
-        try:
-            features = int(state.attributes.get("supported_features") or 0)
-        except (TypeError, ValueError):
-            continue
-        if features & MEDIA_PLAYER_FEATURE_TURN_ON:
-            items.append(
-                {
-                    "entity_id": state.entity_id,
-                    "name": state.attributes.get("friendly_name") or state.entity_id,
-                }
-            )
-    items.sort(key=lambda x: x["name"].lower())
-    connection.send_result(msg["id"], items)
-
-
-@websocket_api.websocket_command(
     {vol.Required("type"): "nl_alert/list_notify_services"}
 )
 @callback
@@ -583,7 +530,7 @@ async def ws_list_audio_files(hass: HomeAssistant, connection, msg) -> None:
     {
         vol.Required("type"): "nl_alert/test",
         vol.Required("kind"): vol.In(
-            [TEST_ALARM, TEST_ANNOUNCEMENT, TEST_NOTIFY, TEST_CAST, TEST_FULL]
+            [TEST_ALARM, TEST_ANNOUNCEMENT, TEST_NOTIFY, TEST_FULL]
         ),
         vol.Optional("message"): cv.string,
         # Test against unsaved edits so "try it, then save" works.
@@ -733,7 +680,6 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save_config)
     websocket_api.async_register_command(hass, ws_list_media_players)
     websocket_api.async_register_command(hass, ws_list_notify_services)
-    websocket_api.async_register_command(hass, ws_list_power_entities)
     websocket_api.async_register_command(hass, ws_list_sirens)
     websocket_api.async_register_command(hass, ws_siren_devices)
     websocket_api.async_register_command(hass, ws_reverse_geocode)

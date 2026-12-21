@@ -6,7 +6,7 @@ modules under test are loaded into a synthetic package with the handful of
 is deliberately side-effect free: URL building, message splitting, geometry,
 time windows, notification payload shapes and the siren-test calendar maths.
 
-Anything that needs a live hass (playing audio, casting, storing history) is
+Anything that needs a live hass (playing audio, launching TVs, storing history) is
 out of scope — that is what the panel's test buttons are for.
 
 Run it straight:
@@ -397,51 +397,7 @@ check(
 )
 
 
-# ── Casting ───────────────────────────────────────────────────────────────────
-
-CAST = {
-    **NIGHT,
-    "cast_enabled": True,
-    "cast_entities": ["media_player.tv1", "media_player.tv2"],
-    "cast_view_path": "alert",
-}
-
-
-def cast_at(clock: str, **options):
-    """Ask should_cast() as if the clock read `clock`."""
-    hour, minute = (int(part) for part in clock.split(":"))
-    FakeDt.Now.value = datetime(2026, 8, 9, hour, minute)
-    return notifier.should_cast(None, {**CAST, **options})[0]
-
-
-check("by day a configured TV is cast to", cast_at("20:00"), True)
-check("at night it stays off by default", cast_at("03:00"), False)
-check("unless the night override is on", cast_at("03:00", cast_at_night=True), True)
-check("disabled means never", cast_at("20:00", cast_enabled=False), False)
-check("no TV chosen means never", cast_at("20:00", cast_entities=[]), False)
-check("no view configured means never", cast_at("20:00", cast_view_path=""), False)
-check(
-    "every chosen TV is returned",
-    notifier.cast_targets(CAST),
-    ["media_player.tv1", "media_player.tv2"],
-)
-check(
-    "a config from before multi-TV still resolves",
-    notifier.cast_targets({"cast_entity": "media_player.old"}),
-    ["media_player.old"],
-)
-check(
-    "the list wins when both keys are present",
-    notifier.cast_targets(
-        {"cast_entities": ["media_player.new"], "cast_entity": "media_player.old"}
-    ),
-    ["media_player.new"],
-)
-check(
-    "the skip reason explains itself",
-    notifier.should_cast(None, {**CAST, "beta_features": ["tv"], "cast_enabled": False})[1],
-    "Casten naar de TV staat uit.",
-)
+# ── Shared fakes (used by the siren feature checks below) ───────────────────────
 
 
 class FakeState:
@@ -461,23 +417,6 @@ class FakeHass:
 
     def get(self, entity_id: str):
         return self._mapping.get(entity_id)
-
-
-HASS = FakeHass(
-    {
-        "media_player.can": FakeState("off", 128 | 512),
-        "media_player.cannot": FakeState("off", 512),
-    }
-)
-check("a TURN_ON capable player is detected", notifier._supports_turn_on(HASS, "media_player.can"), True)
-check("one without the bit is not", notifier._supports_turn_on(HASS, "media_player.cannot"), False)
-check("an unknown entity is not", notifier._supports_turn_on(HASS, "media_player.nope"), False)
-check(
-    "off/standby/unavailable/unknown all count as asleep",
-    sorted(notifier.CAST_ASLEEP_STATES),
-    ["off", "standby", "unavailable", "unknown"],
-)
-
 
 
 # ── Sirens ────────────────────────────────────────────────────────────────────
@@ -663,31 +602,6 @@ check(
     ).read(),
     True,
 )
-
-# ── Beta features ─────────────────────────────────────────────────────────────
-# TV sits behind a beta switch. An install from before that switch existed
-# must keep casting if it was casting; hiding a section may never quietly
-# turn off something that worked the day before.
-
-check("beta unset, cast was on: TV stays on", notifier.beta_enabled({"cast_enabled": True}, "tv"), True)
-check("beta unset, cast was off: TV is off", notifier.beta_enabled({}, "tv"), False)
-check(
-    "an explicit empty choice switches TV off even with cast_enabled",
-    notifier.beta_enabled({"beta_features": [], "cast_enabled": True}, "tv"),
-    False,
-)
-check("an explicit tv choice switches it on", notifier.beta_enabled({"beta_features": ["tv"]}, "tv"), True)
-check(
-    "with the TV beta off nothing is cast, whatever the cast settings say",
-    notifier.should_cast(None, {**CAST, "beta_features": []}),
-    (False, "TV staat uit onder Beta."),
-)
-check(
-    "with it on the cast settings decide as before",
-    notifier.should_cast(None, {**CAST, "beta_features": ["tv"], "cast_enabled": False})[1],
-    "Casten naar de TV staat uit.",
-)
-
 
 # ── Notification payloads ─────────────────────────────────────────────────────
 

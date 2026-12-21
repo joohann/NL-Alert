@@ -108,9 +108,6 @@ const HELP = {
   },
 };
 
-/** Beta features the panel knows how to switch. Mirrors BETA_FEATURES in const.py. */
-const BETA_FEATURES = ["tv"];
-
 /**
  * UI strings, keyed by a short id with an English and Dutch value. t() picks
  * the language from hass.language, falling back to English for anything that
@@ -125,7 +122,7 @@ const STRINGS = {
 const WELCOME = {
   title: "NL-Alert in Home Assistant",
   intro:
-    "Deze integratie haalt actieve NL-Alert berichten op en geeft ze door aan je speakers, telefoon en TV (beta).",
+    "Deze integratie haalt actieve NL-Alert berichten op en geeft ze door aan je speakers, telefoon en TV.",
   warnings: [
     {
       head: "Geen officiële integratie.",
@@ -1249,9 +1246,9 @@ const STYLE = `
      add a third one around them. */
   .dialog .body.split-body { padding: 0; overflow: hidden; }
   /* One height for every section. Without this the dialog took its size
-     from whichever pane was showing — Weergave is 480px, Naar de TV is 836 —
-     so every click on the rail resized the window under the pointer, and
-     opening a multi-select shoved it again. The panes scroll instead. */
+     from whichever pane was showing, so every click on the rail resized the
+     window under the pointer, and opening a multi-select shoved it again.
+     The panes scroll instead. */
   .dialog.settings { height: min(760px, 100%); }
   /* The height has to be handed down the whole chain. .split sits inside
      #settings, not straight in the body, and a percentage height against an
@@ -1296,13 +1293,6 @@ const STYLE = `
   }
   .rail button:focus-visible { outline: 2px solid var(--nl-accent); outline-offset: -2px; }
   .rail-label { flex: 1; }
-  /* Marks a rail item that only exists because a beta switch is on. Line
-     height 0 so the superscript cannot make that one row taller than the
-     rest of the rail. */
-  .beta-tag {
-    margin-left: 3px; font-size: 10px; font-weight: 600; line-height: 0;
-    letter-spacing: .02em; color: var(--secondary-text-color, #727272);
-  }
   /* Not colour alone: the mark is a glyph, so it survives a palette a
      reader cannot separate. */
   .rail-bad {
@@ -1602,10 +1592,9 @@ class NlAlertPanel extends HTMLElement {
       return;
     }
 
-    const [players, notify, power, sirens, tts, audio] = await Promise.all([
+    const [players, notify, sirens, tts, audio] = await Promise.all([
       this._safeWS("nl_alert/list_media_players", []),
       this._safeWS("nl_alert/list_notify_services", []),
-      this._safeWS("nl_alert/list_power_entities", []),
       this._safeWS("nl_alert/list_sirens", []),
       this._safeWS("nl_alert/list_tts_services", {
         engines: [],
@@ -1621,7 +1610,6 @@ class NlAlertPanel extends HTMLElement {
     this._lists = {
       players: asArray(players),
       notify: asArray(notify),
-      power: asArray(power),
       sirens: asArray(sirens),
       tts: {
         engines: asArray(tts && tts.engines),
@@ -3022,101 +3010,9 @@ class NlAlertPanel extends HTMLElement {
         },
       },
       {
-        id: "tv",
-        beta: "tv",
-        label: "TV",
-        title: "Naar de TV",
-        lead: "Het gewaarschuwde gebied op het scherm zetten.",
-        fields: ["cast_entities", "cast_entity"],
-        rows: (o) => {
-          return `
-        <div class="row">
-          <label class="title" for="cast_enabled">Bij een alert in jouw gebied casten</label>
-          <div class="control"><input type="checkbox" id="cast_enabled" ${
-            o.cast_enabled ? "checked" : ""
-          }></div>
-          <div class="hint muted">HA Cast toont een Lovelace-view, niet dit
-            paneel. Zet de kaart <code>custom:nl-alert-card</code> op die view.
-            Vereist dat je instantie via HTTPS bereikbaar is.</div>
-        </div>
-        <div class="row">
-          <label class="title">TV's</label>
-          <div class="control">
-            <nl-multiselect id="cast-targets" data-label="TV's"
-              data-placeholder="— kies een TV —"
-              data-invalid="${this._fieldError("cast_entities") ? "true" : "false"}"
-            ></nl-multiselect>
-          </div>
-          <div class="hint muted">Alleen apparaten van de cast-integratie —
-            HA Cast werkt niet met andere media players.</div>
-        </div>
-        <div class="row">
-          <label class="title" for="cast_dashboard">Dashboard-pad</label>
-          <div class="control">
-            <input type="text" id="cast_dashboard" placeholder="bijv. dashboard-tv"
-              value="${escapeHtml(o.cast_dashboard_path || "")}">
-          </div>
-          <div class="hint muted">Leeg = het standaarddashboard.</div>
-        </div>
-        <div class="row">
-          <label class="title" for="cast_view">View-pad</label>
-          <div class="control">
-            <input type="text" id="cast_view" placeholder="bijv. alert"
-              value="${escapeHtml(o.cast_view_path || "")}">
-          </div>
-        </div>
-        <div class="row">
-          <label class="title">Nog geen view?</label>
-          <div class="control">
-            <button class="ghost" id="make-dashboard">Dashboard aanmaken</button>
-          </div>
-          <div class="hint muted">Maakt het dashboard <code>nl-alert-tv</code>
-            met een view <code>alert</code> waarop de NL-Alert kaart staat, en
-            vult de velden hierboven in. Bestaat het al, dan wordt er niets
-            overschreven.</div>
-        </div>
-        <div class="row">
-          <label class="title" for="cast_turn_on">TV aanzetten voor het casten</label>
-          <div class="control"><input type="checkbox" id="cast_turn_on" ${
-            o.cast_turn_on === false ? "" : "checked"
-          }></div>
-          <div class="hint muted">Een TV die helemaal uit staat wordt niet
-            wakker van een cast-commando; hij wordt eerst aangezet en er wordt
-            tot 15 seconden gewacht.</div>
-        </div>
-        <div class="row">
-          <label class="title">Aanzetten via</label>
-          <div class="control">
-            <nl-multiselect id="cast-power" data-label="Entiteiten die de TV aanzetten"
-              data-placeholder="— geen —"></nl-multiselect>
-          </div>
-          <div class="hint muted">Lukt het aanzetten via de cast-entiteit niet,
-            kies dan hier de bijbehorende remote — bij een Android TV is dat
-            meestal <code>remote.*</code> of de androidtv_remote media player.</div>
-        </div>
-        <div class="row">
-          <label class="title" for="cast_at_night">Ook 's nachts naar de TV</label>
-          <div class="control"><input type="checkbox" id="cast_at_night" ${
-            o.cast_at_night ? "checked" : ""
-          }></div>
-          <div class="hint muted">Uit: binnen het nachtvenster blijft het bij
-            geluid en notificatie.</div>
-        </div>
-        <div class="row">
-          <label class="title">Uitproberen</label>
-          <div class="control">
-            <button id="cast-test">Nu naar de TV sturen</button>
-          </div>
-          <div class="results" id="cast-result">${this._renderResults(
-            "cast"
-          )}</div>
-        </div>`;
-        },
-      },
-      {
         id: "tvs",
-        label: "Tv's",
-        title: "Tv's",
+        label: "TV's",
+        title: "TV's",
         lead:
           "Toon NL-Alert automatisch op een Android TV zodra er een melding in " +
           "jouw gebied is. Home Assistant installeert de app op de tv en opent " +
@@ -3258,25 +3154,6 @@ class NlAlertPanel extends HTMLElement {
         },
       },
       {
-        id: "beta",
-        label: "Beta",
-        title: "Beta-functies",
-        lead:
-          "Onderdelen die werken, maar nog te weinig in het echt gedraaid " +
-          "hebben om voor iedereen aan te staan.",
-        fields: [],
-        rows: () => `
-        <div class="row">
-          <label class="title" for="beta_tv">Naar de TV</label>
-          <div class="control"><input type="checkbox" id="beta_tv" ${
-            this._betaOn("tv") ? "checked" : ""
-          }></div>
-          <div class="hint muted">Het gewaarschuwde gebied op een
-            Chromecast-TV zetten. Uit: het onderdeel TV verdwijnt uit het menu
-            en er wordt niets gecast, ook niet als dat eerder was ingesteld.</div>
-        </div>`,
-      },
-      {
         id: "testen",
         label: "Testen",
         title: "Testen",
@@ -3329,26 +3206,8 @@ class NlAlertPanel extends HTMLElement {
     ];
   }
 
-  /** The rail, minus anything behind a beta switch that is off. */
   _sections() {
-    return this._allSections().filter((s) => !s.beta || this._betaOn(s.beta));
-  }
-
-  /**
-   * Mirrors beta_enabled() in notifier.py, including its rule for installs
-   * from before beta features existed: casting that was already switched on
-   * stays on and visible instead of vanishing in an update.
-   */
-  _betaOn(feature) {
-    const chosen = this._options.beta_features;
-    if (chosen == null) {
-      return feature === "tv" && this._options.cast_enabled === true;
-    }
-    return Array.isArray(chosen) && chosen.includes(feature);
-  }
-
-  _betaList() {
-    return BETA_FEATURES.filter((feature) => this._betaOn(feature));
+    return this._allSections();
   }
 
   _sectionHasError(section) {
@@ -3378,9 +3237,7 @@ class NlAlertPanel extends HTMLElement {
             <button type="button" data-sec="${s.id}"
               class="${s.id === active.id ? "on" : ""}"
               aria-current="${s.id === active.id ? "page" : "false"}">
-              <span class="rail-label">${escapeHtml(s.label)}${
-                s.beta ? `<sup class="beta-tag">beta</sup>` : ""
-              }</span>
+              <span class="rail-label">${escapeHtml(s.label)}</span>
               ${
                 this._sectionHasError(s)
                   ? `<span class="rail-bad" aria-label="bevat een fout">!</span>`
@@ -3640,25 +3497,6 @@ class NlAlertPanel extends HTMLElement {
         options: svc(this._lists.notify),
         value: o.notify_tts_targets || [],
         apply: (v) => (this._options.notify_tts_targets = v),
-      },
-      {
-        id: "cast-targets",
-        options: ent((this._lists.players || []).filter((x) => x.platform === "cast")),
-        // cast_entity is the pre-0.12 single-TV setting; still honoured so an
-        // upgrade does not silently forget which TV was chosen.
-        value:
-          o.cast_entities && o.cast_entities.length
-            ? o.cast_entities
-            : o.cast_entity
-              ? [o.cast_entity]
-              : [],
-        apply: (v) => (this._options.cast_entities = v),
-      },
-      {
-        id: "cast-power",
-        options: ent(this._lists.power),
-        value: o.cast_power_entities || [],
-        apply: (v) => (this._options.cast_power_entities = v),
       },
     ];
   }
@@ -3957,9 +3795,6 @@ class NlAlertPanel extends HTMLElement {
     on("translate_agent", "change", (ev) => {
       this._options.translate_agent = ev.target.value;
     });
-    on("cast_enabled", "change", (ev) => {
-      this._options.cast_enabled = ev.target.checked;
-    });
     on("siren_test_enabled", "change", (ev) => {
       this._options.siren_test_enabled = ev.target.checked;
     });
@@ -3974,19 +3809,6 @@ class NlAlertPanel extends HTMLElement {
     });
     on("notify_critical", "change", (ev) => {
       this._options.notify_critical = ev.target.checked;
-    });
-    on("cast_turn_on", "change", (ev) => {
-      this._options.cast_turn_on = ev.target.checked;
-    });
-    on("cast-test", "click", () => this._runTest("cast"));
-    on("cast_dashboard", "change", (ev) => {
-      this._options.cast_dashboard_path = ev.target.value.trim();
-    });
-    on("cast_view", "change", (ev) => {
-      this._options.cast_view_path = ev.target.value.trim();
-    });
-    on("cast_at_night", "change", (ev) => {
-      this._options.cast_at_night = ev.target.checked;
     });
     on("tile_preset", "change", (ev) => {
       const preset = TILE_PRESETS.find((p) => p.id === ev.target.value);
@@ -4013,7 +3835,6 @@ class NlAlertPanel extends HTMLElement {
       this._options.show_in_sidebar = ev.target.checked;
     });
     on("preview", "click", () => this._previewSound());
-    on("make-dashboard", "click", () => this._createDashboard());
 
     on("siren_follow", "change", (ev) => {
       this._options.siren_follow_sound = ev.target.checked;
@@ -4033,17 +3854,6 @@ class NlAlertPanel extends HTMLElement {
       this._options.z2m_base_topic = ev.target.value.trim();
     });
     on("siren-help", "click", () => this._openHelp("siren"));
-    on("beta_tv", "change", (ev) => {
-      const chosen = new Set(this._betaList());
-      if (ev.target.checked) chosen.add("tv");
-      else chosen.delete("tv");
-      this._options.beta_features = [...chosen];
-      // The rail itself changes, so this one does re-render. _section still
-      // says "beta", so the user stays where they are.
-      this._renderSettings();
-      this._wireSettings();
-      this._wirePickers();
-    });
 
     // Tv's section. The add-form fields must not reach the settings
     // container's autosave listener, or every keystroke would re-save the
@@ -4120,7 +3930,7 @@ class NlAlertPanel extends HTMLElement {
   }
 
   _tvListHtml() {
-    if (!this._tvLoaded) return `<div class="tv-empty">Tv's laden…</div>`;
+    if (!this._tvLoaded) return `<div class="tv-empty">TV's laden…</div>`;
     if (!this._tvs.length) {
       return `<div class="tv-empty">Nog geen tv's gekoppeld.</div>`;
     }
@@ -4394,100 +4204,6 @@ class NlAlertPanel extends HTMLElement {
 
   /* ── Dashboard generator ───────────────────────────────────────────────── */
 
-  /**
-   * Create (or extend) a Lovelace dashboard holding the NL-Alert card, then
-   * point the cast settings at it.
-   *
-   * Done here rather than in Python on purpose: creating a dashboard goes
-   * through the admin websocket commands lovelace/dashboards/create and
-   * lovelace/config/save, and the collection object behind them is a local
-   * variable inside lovelace's async_setup — not reachable from another
-   * integration. The panel already runs as an authenticated admin, so it is
-   * the natural place.
-   *
-   * Never destructive: an existing dashboard keeps all its views, and the
-   * NL-Alert view is only appended when it isn't there yet.
-   */
-  async _createDashboard() {
-    const URL_PATH = "nl-alert-tv";
-    const VIEW_PATH = "alert";
-    const button = this.shadowRoot.getElementById("make-dashboard");
-    if (button) button.disabled = true;
-
-    try {
-      const dashboards = await this._hass.callWS({
-        type: "lovelace/dashboards/list",
-      });
-      const existing = (dashboards || []).find((d) => d.url_path === URL_PATH);
-
-      if (!existing) {
-        await this._hass.callWS({
-          type: "lovelace/dashboards/create",
-          url_path: URL_PATH,
-          title: "NL-Alert TV",
-          icon: "nlalert:nl-alert",
-          show_in_sidebar: false,
-          require_admin: false,
-        });
-      }
-
-      // A dashboard with no config yet raises config_not_found; that is a
-      // fresh dashboard, not an error.
-      let config = { views: [] };
-      try {
-        config = await this._hass.callWS({
-          type: "lovelace/config",
-          url_path: URL_PATH,
-          force: false,
-        });
-      } catch (err) {
-        config = { views: [] };
-      }
-      if (!config || typeof config !== "object" || !Array.isArray(config.views)) {
-        config = { views: [] };
-      }
-
-      const already = config.views.some((v) => v.path === VIEW_PATH);
-      if (!already) {
-        config = {
-          ...config,
-          views: [
-            ...config.views,
-            {
-              title: "NL-Alert",
-              path: VIEW_PATH,
-              type: "panel",
-              cards: [{ type: "custom:nl-alert-card", scope: "local" }],
-            },
-          ],
-        };
-        await this._hass.callWS({
-          type: "lovelace/config/save",
-          url_path: URL_PATH,
-          config,
-        });
-      }
-
-      this._options.cast_dashboard_path = URL_PATH;
-      this._options.cast_view_path = VIEW_PATH;
-      this._options.cast_enabled = true;
-      await this._save();
-      this._renderSettings();
-      this._showToast(
-        already
-          ? `Bestond al — instellingen wijzen nu naar /${URL_PATH}/${VIEW_PATH}.`
-          : `Aangemaakt: /${URL_PATH}/${VIEW_PATH}.`,
-        "ok"
-      );
-    } catch (err) {
-      this._showToast(
-        `Dashboard aanmaken mislukt: ${err.message || err}`,
-        "error"
-      );
-    }
-    if (button) button.disabled = false;
-  }
-
   /* ── Tests ─────────────────────────────────────────────────────────────── */
 
   _renderTests() {
@@ -4497,9 +4213,8 @@ class NlAlertPanel extends HTMLElement {
       { kind: "alarm", label: "Alarmgeluid" },
       { kind: "announcement", label: "Aankondiging (alarm + spraak)" },
       { kind: "notify", label: "Notificatie" },
-      { kind: "cast", label: "Naar TV casten" },
       { kind: "full", label: "Volledige alert" },
-    ].filter((t) => t.kind !== "cast" || this._betaOn("tv"));
+    ];
     el.innerHTML = tests
       .map(
         (t) => `
@@ -4542,10 +4257,9 @@ class NlAlertPanel extends HTMLElement {
       );
       if (!ok) return;
     }
-    // The cast test lives on a button inside the TV card too, and that one
-    // had no running state: a cast can spend up to 15s waking the TV, so the
-    // button sat there looking dead. Give it a clear "sending" state and an
-    // immediate line, so something always happens on press.
+    // A test may also be triggered from an inline button inside a section
+    // card. Give it a clear "sending" state and an immediate line, so
+    // something always happens on press.
     const inlineBtn = this.shadowRoot.getElementById(`${kind}-test`);
     const inlineRes = this.shadowRoot.getElementById(`${kind}-result`);
     const prevLabel = inlineBtn ? inlineBtn.textContent : null;
@@ -4594,7 +4308,6 @@ class NlAlertPanel extends HTMLElement {
   _writableOptions() {
     const o = this._options;
     return {
-      beta_features: this._betaList(),
       use_home_location: o.use_home_location !== false,
       latitude: o.latitude,
       longitude: o.longitude,
@@ -4631,18 +4344,6 @@ class NlAlertPanel extends HTMLElement {
       siren_test_text_en: o.siren_test_text_en ?? "This is a test for NL-Alert",
       notify_critical: o.notify_critical !== false,
       notify_tts_targets: o.notify_tts_targets || [],
-      cast_enabled: o.cast_enabled === true,
-      cast_entities:
-        o.cast_entities && o.cast_entities.length
-          ? o.cast_entities
-          : o.cast_entity
-            ? [o.cast_entity]
-            : [],
-      cast_dashboard_path: o.cast_dashboard_path || "",
-      cast_view_path: o.cast_view_path || "",
-      cast_at_night: o.cast_at_night === true,
-      cast_turn_on: o.cast_turn_on !== false,
-      cast_power_entities: o.cast_power_entities || [],
       show_in_sidebar: o.show_in_sidebar !== false,
       map_tile_url: o.map_tile_url || "",
       map_attribution: o.map_attribution || "",

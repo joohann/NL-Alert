@@ -53,7 +53,6 @@ from .const import (
     SERVICE_TEST_ALERT,
     TEST_ALARM,
     TEST_ANNOUNCEMENT,
-    TEST_CAST,
     TEST_FULL,
     TEST_NOTIFY,
 )
@@ -74,7 +73,7 @@ SERVICE_TEST_ALERT_SCHEMA = vol.Schema(
     {
         vol.Optional("message"): cv.string,
         vol.Optional("kind", default=TEST_FULL): vol.In(
-            [TEST_ALARM, TEST_ANNOUNCEMENT, TEST_NOTIFY, TEST_CAST, TEST_FULL]
+            [TEST_ALARM, TEST_ANNOUNCEMENT, TEST_NOTIFY, TEST_FULL]
         ),
     }
 )

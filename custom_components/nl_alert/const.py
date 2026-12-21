@@ -8,6 +8,11 @@ Changelog:
                       needs a target tts.* entity), and for the national
                       map card (map_zoom). Alert-type constants added so
                       the panel can colour/filter by type.
+  0.33.0:             Removed the old Chromecast "Naar de TV" beta (casting a
+                      Lovelace view to a Chromecast). The Android TV app,
+                      installed and launched over ADB from the "TV's" panel
+                      tab, replaces it. Dropped the beta_features/cast_* option
+                      keys, the cast test, and the make-dashboard helper.
 """
 from __future__ import annotations
 
@@ -133,15 +138,6 @@ DEFAULT_NIGHT_VOLUME_PCT = 40
 DEFAULT_NIGHT_START = "22:30"
 DEFAULT_NIGHT_END = "07:00"
 
-# Beta-functies. Onderdelen die werken maar nog niet bezonken genoeg zijn om
-# iedereen ongevraagd voor te schotelen. Casten naar de TV is er zo een: dat
-# vraagt HTTPS, een Chromecast en een dashboard dat je zelf moet bouwen, en
-# het faalt op manieren die de rest van de integratie niet kent.
-#
-# Standaard uit. Wie het casten al had ingericht houdt de sectie zichtbaar,
-# anders zou een bestaande opstelling ineens onbereikbaar zijn.
-CONF_BETA_ENABLED = "beta_enabled"   # bool, default False
-
 # Notification
 CONF_NOTIFY_SERVICES = "notify_services"      # list[str]
 # Critical delivery. An NL-Alert that arrives silently because the phone is
@@ -156,38 +152,6 @@ CONF_NOTIFY_TTS_TARGETS = "notify_tts_targets"        # list[str]
 SCOPE_LOCAL = "local"          # its area contains the monitored location
 SCOPE_NATIONAL = "national"    # country-wide (includes the monthly test)
 SCOPE_ELSEWHERE = "elsewhere"  # somewhere else in the country
-
-# Cast to TV. HA Cast can only show a Lovelace view, never a custom panel,
-# so this points at a dashboard/view the user builds — with nl-alert-card on
-# it, ideally. Off by default: it needs a Chromecast-capable device and an
-# HTTPS-reachable instance, neither of which is a given.
-# Beta features. Opt-in for parts that work but have not had enough real
-# mileage to be on for everyone. A list of ids rather than one key per
-# feature, so the next beta is a string and not a new option.
-CONF_BETA_FEATURES = "beta_features"          # list[str]; unset = never chosen
-BETA_TV = "tv"
-BETA_FEATURES = (BETA_TV,)
-
-CONF_CAST_ENABLED = "cast_enabled"            # bool, default False
-CONF_CAST_ENTITIES = "cast_entities"          # list[str] of cast media_players
-CONF_CAST_ENTITY = "cast_entity"              # legacy single value, still read
-CONF_CAST_DASHBOARD = "cast_dashboard_path"   # e.g. "dashboard-tv"; blank = default
-CONF_CAST_VIEW = "cast_view_path"             # view path within that dashboard
-CONF_CAST_AT_NIGHT = "cast_at_night"          # bool, default False
-
-# Waking the TV. A cast command does not reliably power on a set that is
-# fully off — Philips/Android TVs in particular only wake from standby, and
-# only with the right HDMI-CEC settings. So turn it on first: the cast entity
-# itself when it advertises TURN_ON, plus any extra entities the user points
-# at (an androidtv_remote entity, a CEC switch, a script — homeassistant.turn_on
-# works across all of those).
-CONF_CAST_TURN_ON = "cast_turn_on"                  # bool, default True
-CONF_CAST_POWER_ENTITIES = "cast_power_entities"    # list[str], optional
-CAST_WAKE_TIMEOUT = 15  # seconds to wait for a TV to leave the off state
-# States that mean "not awake yet". Chromecast reports off/standby; a set
-# that is still booting shows up as unavailable for a moment.
-CAST_ASLEEP_STATES = {"off", "standby", "unavailable", "unknown"}
-MEDIA_PLAYER_FEATURE_TURN_ON = 128  # MediaPlayerEntityFeature.TURN_ON
 
 # ── NL-Alert Android TV app (pushed and launched over ADB) ─────────────
 # The companion app (its own module in this repo under android-tv/) is a
@@ -309,7 +273,6 @@ SERVICE_TEST_ALERT = "test_alert"
 TEST_ALARM = "alarm"
 TEST_ANNOUNCEMENT = "announcement"
 TEST_NOTIFY = "notify"
-TEST_CAST = "cast"
 TEST_FULL = "full"
 
 # Default test payload (Dutch first, then English after ***, mirroring real NL-Alerts)
