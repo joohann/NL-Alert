@@ -745,3 +745,8 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_get_alerts)
     websocket_api.async_register_command(hass, ws_get_history)
     websocket_api.async_register_command(hass, ws_delete_history_entry)
+
+    # The panel's "Tv's" tab (install/manage Android TVs over ADB).
+    from .tv_ws import register as _register_tv_commands  # noqa: PLC0415
+
+    _register_tv_commands(hass)

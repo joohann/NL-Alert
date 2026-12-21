@@ -102,6 +102,37 @@ stub("homeassistant.util").__path__ = []
 sys.modules["homeassistant.util.dt"] = FakeDt
 setattr(sys.modules["homeassistant.util"], "dt", FakeDt)
 
+
+# voluptuous + the websocket_api decorators, so tv_ws imports without a live HA.
+# The markers only need to be hashable (they are schema dict keys); the
+# decorators are pass-throughs so the command functions stay directly callable.
+class _VolMarker:
+    def __init__(self, key, *a, **k):
+        self.key = key
+
+    def __hash__(self):
+        return hash(("vol", str(self.key)))
+
+    def __eq__(self, other):
+        return isinstance(other, _VolMarker) and str(other.key) == str(self.key)
+
+
+stub(
+    "voluptuous",
+    Required=_VolMarker,
+    Optional=_VolMarker,
+    All=lambda *a, **k: a,
+    Length=lambda *a, **k: object(),
+)
+stub(
+    "homeassistant.components.websocket_api",
+    require_admin=lambda func: func,
+    async_response=lambda func: func,
+    websocket_command=lambda schema: (lambda func: func),
+    async_register_command=lambda *a, **k: None,
+    ActiveConnection=object,
+).__path__ = []
+
 package = types.ModuleType("nl_alert_under_test")
 package.__path__ = [COMPONENT]
 sys.modules["nl_alert_under_test"] = package
@@ -756,6 +787,283 @@ check(
     ["recent", "broken"],
 )
 check("a second pass has nothing left to do", log._prune(), False)
+
+
+# ── TV over ADB (pure helpers) ──────────────────────────────────────────────
+# tv_adb imports adb_shell only inside the live-connection methods, so loading
+# the module and exercising its parsing/packet helpers needs no dependency.
+
+tv_adb = load("tv_adb")
+
+check(
+    "versionName is pulled from dumpsys output",
+    tv_adb.parse_version_name(
+        "  Package [nl.nlalert.tv] (abc):\n    versionCode=1\n    versionName=0.1.0\n"
+    ),
+    "0.1.0",
+)
+check(
+    "a missing versionName returns None",
+    tv_adb.parse_version_name("Unable to find package: nl.nlalert.tv"),
+    None,
+)
+check(
+    "an installed package is recognised from pm path",
+    tv_adb.is_app_installed("package:/data/app/~~x==/nl.nlalert.tv-y==/base.apk"),
+    True,
+)
+check("empty pm path means not installed", tv_adb.is_app_installed(""), False)
+check(
+    "a MAC is normalised to upper-case colon form, whatever the separators",
+    tv_adb.normalise_mac("c4-98-5c:26.23 31"),
+    "C4:98:5C:26:23:31",
+)
+
+
+def _raises_value_error(fn, *args) -> bool:
+    try:
+        fn(*args)
+    except ValueError:
+        return True
+    return False
+
+
+check(
+    "a too-short MAC is rejected",
+    _raises_value_error(tv_adb.normalise_mac, "c4:98:5c"),
+    True,
+)
+
+_packet = tv_adb.build_magic_packet("c4:98:5c:26:23:31")
+_target = bytes.fromhex("c4985c262331")
+check("the magic packet is 102 bytes", len(_packet), 102)
+check("it opens with six 0xff bytes", _packet[:6], b"\xff" * 6)
+check("it repeats the target MAC sixteen times", _packet[6:], _target * 16)
+check(
+    "the app package id is centralised in const",
+    tv_adb.TV_APP_PACKAGE,
+    "nl.nlalert.tv",
+)
+
+
+# ── TV storage model ────────────────────────────────────────────────────────
+
+tv_store = load("tv_store")
+
+_tv = tv_store.StoredTv.from_dict(
+    {"host": " 192.168.0.106 ", "name": "Tv in woonkamer", "mac": "C4:98:5C:26:23:31"}
+)
+check("host is trimmed on load", _tv.host, "192.168.0.106")
+check("a blank field defaults to empty, not None", _tv.app_version, "")
+check(
+    "to_dict/from_dict round-trips",
+    tv_store.StoredTv.from_dict(_tv.to_dict()),
+    _tv,
+)
+
+_a = tv_store.StoredTv(host="192.168.0.134", name="Slaapkamer")
+_b = tv_store.StoredTv(host="192.168.0.106", name="Woonkamer")
+_list = tv_store.upsert_tv(tv_store.upsert_tv([], _a), _b)
+check("upsert appends new TVs in order", [t.host for t in _list], ["192.168.0.134", "192.168.0.106"])
+
+_updated = tv_store.upsert_tv(_list, tv_store.StoredTv(host="192.168.0.134", name="Bed", app_version="0.1.0"))
+check(
+    "re-adding a host updates in place and keeps its position",
+    [(t.host, t.name) for t in _updated],
+    [("192.168.0.134", "Bed"), ("192.168.0.106", "Woonkamer")],
+)
+check("find_tv locates by host", tv_store.find_tv(_updated, "192.168.0.106").name, "Woonkamer")
+check("find_tv misses return None", tv_store.find_tv(_updated, "10.0.0.1"), None)
+check(
+    "remove_tv drops only the named host",
+    [t.host for t in tv_store.remove_tv(_updated, "192.168.0.134")],
+    ["192.168.0.106"],
+)
+check(
+    "load_tvs reads the options key and ignores junk entries",
+    [t.host for t in tv_store.load_tvs({"tvs": [{"host": "1.2.3.4"}, "nonsense"]})],
+    ["1.2.3.4"],
+)
+check("load_tvs on empty options is empty", tv_store.load_tvs({}), [])
+
+
+# ── TV APK fetch (pure helpers) ─────────────────────────────────────────────
+
+tv_apk = load("tv_apk")
+
+check(
+    "the APK URL is built from the pinned version",
+    tv_apk.apk_download_url("0.1.0"),
+    "https://github.com/joohann/NL-Alert/releases/download/tv-v0.1.0/nl-alert-tv-0.1.0.apk",
+)
+check(
+    "the cache path names the version",
+    tv_apk.apk_cache_path("/config/nl_alert", "0.1.0"),
+    "/config/nl_alert/nl-alert-tv-0.1.0.apk",
+)
+check("ZIP magic is recognised as an APK", tv_apk.looks_like_apk(b"PK\x03\x04\x14\x00"), True)
+check("an HTML 404 body is not an APK", tv_apk.looks_like_apk(b"<!DOCTYPE html>"), False)
+check("version parses to a comparable tuple", tv_apk.version_tuple("0.10.0"), (0, 10, 0))
+check("an older installed version wants the update", tv_apk.update_available("0.1.0", "0.2.0"), True)
+check("0.10 is newer than 0.9, so no update", tv_apk.update_available("0.10.0", "0.9.0"), False)
+check("the pinned version is up to date", tv_apk.update_available("0.2.0", "0.2.0"), False)
+check("an unknown installed version is not an update", tv_apk.update_available("", "0.2.0"), False)
+
+
+# ── TV websocket commands (wiring, not I/O) ─────────────────────────────────────
+# Loads tv_ws with HA stubbed and runs the command bodies against fakes. This is
+# the net that would have caught the tv_update regression where the caller
+# unpacked two values from a three-field result ("Unknown error" in the panel).
+
+tv_store = load("tv_store")
+tv_ws = load("tv_ws")
+
+
+class _FakeHass:
+    """Just enough hass for the command bodies: executor + owner lookup."""
+
+    class _Auth:
+        async def async_get_owner(self):
+            return None  # no owner → _build_provision returns None (QR fallback)
+
+    def __init__(self):
+        self.auth = _FakeHass._Auth()
+
+    async def _run(self, func, *args):
+        return func(*args)
+
+    def async_add_executor_job(self, func, *args):
+        return self._run(func, *args)
+
+
+class _FakeConn:
+    """Records the single send_result / send_error the body makes."""
+
+    def __init__(self):
+        self.result = None
+        self.error = None
+
+    def send_result(self, _id, payload):
+        self.result = payload
+
+    def send_error(self, _id, code, message):
+        self.error = (code, message)
+
+
+class _FakeTvAdb:
+    """Stand-in for tv_adb.TvAdb; records provisioning and never touches adb."""
+
+    provision_should_fail = False
+
+    def __init__(self, host, *, signer=None):
+        self.host = host
+        self.provisioned = None
+
+    async def connect(self):
+        return None
+
+    async def read_mac(self):
+        return "c4:98:5c:26:23:31"
+
+    async def install_apk(self, path):
+        return None
+
+    async def app_version(self):
+        return "0.2.0"
+
+    async def provision_file(self, content, **kw):
+        if _FakeTvAdb.provision_should_fail:
+            raise tv_ws.tv_adb.TvAdbError("run-as geweigerd")
+        self.provisioned = content
+
+    async def close(self):
+        return None
+
+
+def _run(coro):
+    return asyncio.new_event_loop().run_until_complete(coro)
+
+
+# _install_and_probe returns a named result, and the fields are stable.
+_orig_tvadb = tv_ws.tv_adb.TvAdb
+tv_ws.tv_adb.TvAdb = _FakeTvAdb
+try:
+    _FakeTvAdb.provision_should_fail = False
+    _res = _run(
+        tv_ws._install_and_probe(
+            _FakeHass(), "1.2.3.4", None, "/x/app.apk",
+            read_mac=True, provision_text='{"base_url":"x"}',
+        )
+    )
+    check("install result exposes named fields", _res._fields,
+          ("mac", "version", "pair_result"))
+    check("install result reports the probed version", _res.version, "0.2.0")
+    check("provisioning success is recorded as paired", _res.pair_result, True)
+
+    _FakeTvAdb.provision_should_fail = True
+    _res_fail = _run(
+        tv_ws._install_and_probe(
+            _FakeHass(), "1.2.3.4", None, "/x/app.apk",
+            read_mac=False, provision_text='{"base_url":"x"}',
+        )
+    )
+    check("a failed provision keeps the error string, not a crash",
+          isinstance(_res_fail.pair_result, str), True)
+    _FakeTvAdb.provision_should_fail = False
+finally:
+    tv_ws.tv_adb.TvAdb = _orig_tvadb
+
+
+# ws_tv_update and ws_tv_add run to a send_result (the regression raised instead).
+_entry = object()
+_known = tv_store.StoredTv(host="1.2.3.4", name="Bed", area="", mac="",
+                           app_version="0.1.0", added_at="2026-01-01T00:00:00")
+
+_orig = {
+    "first_entry": tv_ws._first_entry,
+    "stored": tv_ws._stored,
+    "save": tv_ws._save,
+    "cache_dir": tv_ws.cache_dir,
+    "prepare_signer": tv_ws.prepare_signer,
+    "ensure_apk": tv_ws.tv_apk.ensure_apk,
+}
+tv_ws._first_entry = lambda hass: _entry
+tv_ws._stored = lambda entry: [_known]
+tv_ws._save = lambda hass, entry, tvs: None
+tv_ws.cache_dir = lambda hass: "/x"
+tv_ws.tv_apk.ensure_apk = lambda cache: "/x/app.apk"
+
+
+async def _signer(hass):
+    return None
+
+
+tv_ws.prepare_signer = _signer
+tv_ws.tv_adb.TvAdb = _FakeTvAdb
+try:
+    conn = _FakeConn()
+    _run(tv_ws.ws_tv_update(_FakeHass(), conn, {"id": 1, "host": "1.2.3.4"}))
+    check("tv_update sends a result, not an Unknown error", conn.error, None)
+    check("tv_update refreshes the stored version",
+          conn.result and conn.result["tv"]["app_version"], "0.2.0")
+
+    conn_add = _FakeConn()
+    _run(tv_ws.ws_tv_add(_FakeHass(), conn_add,
+                         {"id": 2, "host": "5.6.7.8", "name": "Woonkamer"}))
+    check("tv_add sends a result, not an Unknown error", conn_add.error, None)
+    # Owner is None in the fake, so auto-pair is skipped: not paired, with a hint.
+    check("tv_add reports not-paired when HA cannot provision",
+          conn_add.result and conn_add.result["paired"], False)
+    check("tv_add explains the QR fallback when it cannot pair",
+          bool(conn_add.result and conn_add.result.get("pair_detail")), True)
+finally:
+    tv_ws._first_entry = _orig["first_entry"]
+    tv_ws._stored = _orig["stored"]
+    tv_ws._save = _orig["save"]
+    tv_ws.cache_dir = _orig["cache_dir"]
+    tv_ws.prepare_signer = _orig["prepare_signer"]
+    tv_ws.tv_apk.ensure_apk = _orig["ensure_apk"]
+    tv_ws.tv_adb.TvAdb = _orig_tvadb
 
 
 # ── Result ────────────────────────────────────────────────────────────────────

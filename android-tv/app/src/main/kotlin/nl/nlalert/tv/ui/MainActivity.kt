@@ -1,14 +1,18 @@
 package nl.nlalert.tv.ui
 
+import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import nl.nlalert.tv.R
 import nl.nlalert.tv.data.Alert
 import nl.nlalert.tv.data.Prefs
 import nl.nlalert.tv.databinding.ActivityMainBinding
 import nl.nlalert.tv.net.HaRest
+import nl.nlalert.tv.net.Provisioning
 
 /**
  * Launcher screen. Home Assistant starts the app (over ADB) when an alert
@@ -21,6 +25,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private lateinit var rest: HaRest
     private var checking = false
+    private var disclaimerLaunched = false
+    private lateinit var disclaimerLauncher: ActivityResultLauncher<Intent>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,12 +35,40 @@ class MainActivity : AppCompatActivity() {
         prefs = Prefs(this)
         rest = HaRest(prefs)
 
+        // Shown once when Home Assistant auto-paired the TV (the QR flow gates
+        // the disclaimer itself); acknowledging it here records consent.
+        disclaimerLauncher = registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) prefs.disclaimerAccepted = true
+            disclaimerLaunched = false
+            render()
+        }
+
         binding.btnTest.setOnClickListener { showPreview() }
         binding.btnSettings.requestFocus()
     }
 
     override fun onResume() {
         super.onResume()
+        // Home Assistant may have dropped a pairing file into our private dir
+        // during install; import it before deciding paired vs not.
+        Provisioning.importIfPresent(this, prefs)
+        // Even when auto-paired, the disclaimer is acknowledged once on the TV.
+        if (prefs.isConfigured && !prefs.disclaimerAccepted) {
+            if (!disclaimerLaunched) {
+                disclaimerLaunched = true
+                disclaimerLauncher.launch(
+                    Intent(this, DisclaimerActivity::class.java)
+                        .putExtra(DisclaimerActivity.EXTRA_ONBOARD, true)
+                )
+            }
+            return
+        }
+        render()
+    }
+
+    private fun render() {
         if (prefs.isConfigured) {
             // Paired and nothing live: reassure that it is watching. An active
             // alert sends us straight to the fullscreen screen (see fetchAndShow).

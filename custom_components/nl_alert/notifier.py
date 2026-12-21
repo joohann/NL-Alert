@@ -1680,6 +1680,47 @@ async def _async_notify(
 # ── Public API ────────────────────────────────────────────────────────────────
 
 
+async def _async_launch_tvs(
+    hass: HomeAssistant, options: dict[str, Any]
+) -> list[dict[str, str]]:
+    """Wake every paired Android TV and open the NL-Alert app on it.
+
+    A visual alert, so it runs day and night. Each TV is handled concurrently
+    and in isolation: one unreachable set (or one that has not yet accepted
+    the ADB prompt) never holds up the others or the rest of the pipeline.
+    Imports are lazy because the whole TV feature is optional — nothing here
+    loads ``adb-shell`` unless a TV is actually configured.
+    """
+    from . import tv_store, tv_ws  # noqa: PLC0415
+    from .tv_adb import TvAdb, TvAdbAuthError, TvAdbError  # noqa: PLC0415
+
+    tvs = tv_store.load_tvs(options)
+    if not tvs:
+        return []
+
+    try:
+        signer = await tv_ws.prepare_signer(hass)
+    except Exception as err:  # noqa: BLE001 - must never abort the alert pipeline
+        _LOGGER.error("NL-Alert: could not prepare the ADB key: %s", err)
+        return [_step("tv", "error", f"ADB-sleutel kon niet worden klaargezet: {err}")]
+
+    async def _one(stored) -> dict[str, str]:
+        label = stored.name or stored.host
+        try:
+            await TvAdb(stored.host, signer=signer).present_alert(
+                mac=stored.mac or None
+            )
+            return _step("tv", "ok", f"{label}: app geopend.")
+        except TvAdbAuthError:
+            return _step(
+                "tv", "error", f"{label}: debuggen nog niet toegestaan op de tv."
+            )
+        except TvAdbError as err:
+            return _step("tv", "error", f"{label}: {err}")
+
+    return list(await asyncio.gather(*[_one(tv) for tv in tvs]))
+
+
 async def async_dispatch_alert(
     hass: HomeAssistant,
     options: dict[str, Any],
@@ -1715,6 +1756,7 @@ async def async_dispatch_alert(
 
     results.extend(await _async_notify(hass, options, title, message))
     results.extend(await _async_cast(hass, options))
+    results.extend(await _async_launch_tvs(hass, options))
 
     if has_errors(results):
         _LOGGER.error("NL-Alert dispatch had errors: %s", error_summary(results))

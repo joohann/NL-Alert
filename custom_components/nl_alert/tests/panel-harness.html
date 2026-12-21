@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NL-Alert panel harness</title>
+<style>
+  /* Stand in for Home Assistant's dark theme variables, so the panel renders
+     as it would inside HA (it reads these, falling back to light values when
+     they are absent — which is exactly the no-HA case this harness simulates). */
+  :root {
+    color-scheme: dark;
+    --primary-text-color: #e9edf3;
+    --secondary-text-color: #9aa3ad;
+    --disabled-text-color: #6b7280;
+    --primary-background-color: #0d0f12;
+    --secondary-background-color: #1b1f27;
+    --card-background-color: #15181d;
+    --divider-color: rgba(255,255,255,.11);
+    --primary-color: #ffe500;
+    --success-color: #3fcf8e;
+    --error-color: #ef5350;
+    --warning-color: #f5b14c;
+  }
+  body { margin: 0; background: #06070a; color: #e9edf3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .ha { display: flex; min-height: 100vh; }
+  /* Stand-in Home Assistant sidebar — a panel never fills the window on its own.
+     ?chrome=1 → collapsed (56px, icons only); ?chrome=wide → expanded (248px). */
+  .ha-side { flex: none; background: #1c1f26; border-right: 1px solid rgba(255,255,255,.06);
+    display: flex; flex-direction: column; align-items: stretch; padding: 10px 0; gap: 4px; }
+  .ha-side .logo { width: 32px; height: 32px; border-radius: 8px; background: #ffe500; color: #111;
+    font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; margin: 0 auto 8px; }
+  .ha-side .item { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; color: #7c8591; font-size: 14px; }
+  .ha-side .item.on { color: #ffe500; background: rgba(255,229,0,.14); }
+  .ha-side .item .ic { width: 32px; text-align: center; font-size: 18px; flex: none; }
+  .ha-side .spacer { flex: 1; }
+  .ha-main { flex: 1; min-width: 0; }
+  nl-alert-panel { display: block; }
+</style>
+</head>
+<body>
+<div class="ha">
+  <aside class="ha-side" id="side"></aside>
+  <main class="ha-main"><nl-alert-panel id="panel"></nl-alert-panel></main>
+</div>
+<script type="module">
+  const params = new URLSearchParams(location.search);
+  const chrome = params.get("chrome") || "1";
+  const wide = chrome === "wide";
+  const side = document.getElementById("side");
+  side.style.width = wide ? "248px" : "56px";
+  const items = [
+    ["⌂", "Overzicht"], ["◧", "Kaart"], ["▦", "NL-Alert", true],
+    ["⎙", "Media"], ["≋", "Ontwikkelhulpmiddelen"],
+  ];
+  side.innerHTML =
+    '<div class="logo">NL</div>' +
+    items.map(([ic, label, on]) =>
+      `<div class="item ${on ? "on" : ""}"><span class="ic">${ic}</span>${wide ? label : ""}</div>`
+    ).join("") +
+    '<div class="spacer"></div>' +
+    '<div class="item"><span class="ic">⚙</span>' + (wide ? "Instellingen" : "") + "</div>";
+
+  const TVS = [
+    { host: "192.168.0.106", name: "Tv in woonkamer", area: "Woonkamer",
+      mac: "C4:98:5C:26:23:31", app_version: "0.1.0", added_at: "",
+      expected_version: "0.1.0", update_available: false },
+    { host: "192.168.0.134", name: "Slaapkamer", area: "Slaapkamer",
+      mac: "", app_version: "0.0.9", added_at: "",
+      expected_version: "0.1.0", update_available: true },
+  ];
+  const RESP = {
+    "nl_alert/get_config": {
+      entry_id: "harness", options: { tvs: TVS, welcome_seen: true }, validation: [],
+      home: { latitude: 52.09, longitude: 5.12, location_name: "Thuis" },
+      monitored: { latitude: 52.09, longitude: 5.12, use_home_location: true },
+      bounds: { min_lat: 50.7, max_lat: 53.6, min_lon: 3.2, max_lon: 7.3 },
+      polling_choices: [1, 2, 3, 4, 5], map_defaults: { tile_url: "", attribution: "" },
+      holiday_entity: "", next_siren_test: new Date().toISOString(),
+    },
+    "nl_alert/tv_list": { expected_version: "0.1.0", tvs: TVS },
+    "nl_alert/get_alerts": { active: [], local: [], fetched_at: null, monitored: {} },
+    "nl_alert/get_history": { entries: [] },
+  };
+  const hass = {
+    language: "nl",
+    themes: { darkMode: true },
+    config: { latitude: 52.09, longitude: 5.12 },
+    areas: {
+      a1: { area_id: "a1", name: "Woonkamer" },
+      a2: { area_id: "a2", name: "Slaapkamer" },
+      a3: { area_id: "a3", name: "Keuken" },
+    },
+    callWS(msg) {
+      if (Object.prototype.hasOwnProperty.call(RESP, msg.type)) {
+        return Promise.resolve(JSON.parse(JSON.stringify(RESP[msg.type])));
+      }
+      return Promise.reject(new Error(`harness: no stub for ${msg.type}`));
+    },
+  };
+
+  const mod = await import("../frontend/nl-alert-panel.js");
+  const panel = document.getElementById("panel");
+  panel.hass = hass;
+
+  const open = () => {
+    if (typeof panel._openDialog !== "function") return setTimeout(open, 100);
+    panel._openDialog();
+    panel._showSection("tvs");
+    setTimeout(() => panel._showSection("tvs"), 300);
+  };
+  setTimeout(open, 600);
+</script>
+</body>
+</html>

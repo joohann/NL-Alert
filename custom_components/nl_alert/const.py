@@ -189,6 +189,35 @@ CAST_WAKE_TIMEOUT = 15  # seconds to wait for a TV to leave the off state
 CAST_ASLEEP_STATES = {"off", "standby", "unavailable", "unknown"}
 MEDIA_PLAYER_FEATURE_TURN_ON = 128  # MediaPlayerEntityFeature.TURN_ON
 
+# ── NL-Alert Android TV app (pushed and launched over ADB) ─────────────
+# The companion app (its own module in this repo under android-tv/) is a
+# fullscreen viewer. Home Assistant installs it on each TV over ADB and opens
+# it when an alert fires. The package id is the app's identity; this is the one
+# place the integration refers to it, so a rename is a single-line change here.
+TV_APP_PACKAGE = "nl.nlalert.tv"
+TV_APP_MAIN_ACTIVITY = f"{TV_APP_PACKAGE}/.ui.MainActivity"
+TV_ADB_PORT = 5555
+
+# The app version this integration ships with, and where its APK is published.
+# Home Assistant downloads this exact asset from the project's GitHub release
+# and installs it; a TV running an older versionName is offered the update.
+# Bumping the app is a one-line change here (plus the matching release upload).
+TV_APP_VERSION = "0.2.0"
+TV_APK_URL_TEMPLATE = (
+    "https://github.com/joohann/NL-Alert/releases/download/"
+    "tv-v{version}/nl-alert-tv-{version}.apk"
+)
+
+# entry.options key: list of stored-TV dicts (see tv_store.StoredTv).
+CONF_TVS = "tvs"
+
+# Auto-pairing: during install Home Assistant mints an OAuth refresh token and
+# hands it to the app over ADB, so the TV skips the on-screen QR login. Home
+# Assistant ties the refresh token to this client id, and the app must refresh
+# with exactly this value, so it is shipped alongside the token. It is an opaque
+# stable string (URL-shaped by OAuth convention), not an address that is fetched.
+TV_OAUTH_CLIENT_ID = "https://nl-alert-tv.local/"
+
 # Monthly siren test — the Dutch air-raid sirens sound on the first Monday
 # of every month at 12:00, and are skipped on public holidays. Reproduced
 # locally rather than waited for: the API poll can be a minute late, which

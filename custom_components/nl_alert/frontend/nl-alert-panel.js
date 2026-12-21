@@ -1047,6 +1047,47 @@ const STYLE = `
   .results .warning { color: #fb8c00; }
   .results .skipped { color: var(--secondary-text-color, #727272); }
 
+  /* Tv's section: developer help, an add form, and one row per paired TV. */
+  .tv-help { background: var(--nl-surface, rgba(127,127,127,.06));
+    border: 1px solid var(--nl-border, rgba(127,127,127,.2)); border-radius: 12px;
+    padding: 12px 16px; margin: 0 0 14px; }
+  .tv-help h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600;
+    display: flex; align-items: center; gap: 8px; }
+  .tv-help .tag { font-size: 11px; font-weight: 600; color: var(--nl-accent, #c9a800);
+    border: 1px solid var(--nl-accent, #c9a800); border-radius: 999px; padding: 0 7px; }
+  .tv-help ol { margin: 0; padding-left: 18px;
+    color: var(--secondary-text-color, #666); font-size: 13px; line-height: 1.7; }
+  .tv-help code, .tv-note code { background: var(--nl-surface-2, rgba(127,127,127,.14));
+    padding: 1px 5px; border-radius: 5px; color: var(--primary-text-color, #111); font-size: 12px; }
+  .tv-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tv-add .ip { flex: 1 1 160px; min-width: 140px; }
+  .tv-add .nm, .tv-add .ar { flex: 0 1 150px; }
+  .tv-note { color: var(--secondary-text-color, #666); font-size: 12px; margin: 8px 0 14px; }
+  .tv-primary { background: var(--nl-accent, #ffce00); color: var(--nl-on-accent, #111);
+    border: none; font-weight: 600; }
+  .tv-feedback { font-size: 12.5px; margin: 0 0 14px; line-height: 1.5; }
+  .tv-feedback.error { color: #ef5350; }
+  .tv-feedback.ok { color: var(--success-color, #43a047); }
+  .tv-empty { color: var(--secondary-text-color, #666); font-size: 13px; padding: 8px 0; }
+  .tv-row { display: flex; align-items: center; gap: 12px;
+    background: var(--nl-surface, rgba(127,127,127,.06));
+    border: 1px solid var(--nl-border, rgba(127,127,127,.2)); border-radius: 12px;
+    padding: 10px 14px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tv-row .glyph { width: 38px; height: 38px; border-radius: 10px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--nl-surface-2, rgba(127,127,127,.12)); color: var(--secondary-text-color, #666); }
+  .tv-row .meta { min-width: 0; flex: 1 1 180px; }
+  .tv-row .meta .name { font-size: 14px; font-weight: 600; color: var(--primary-text-color, #111); }
+  .tv-row .meta .sub { font-size: 12px; color: var(--secondary-text-color, #666); margin-top: 2px; }
+  .tv-row .right { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+  .tv-badge { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .tv-badge.ok { background: rgba(67,160,71,.16); color: var(--success-color, #43a047); }
+  .tv-badge.upd { background: rgba(251,140,0,.18); color: #e67e00; }
+  .tv-badge.busy { background: var(--nl-surface-2, rgba(127,127,127,.14)); color: var(--secondary-text-color, #666); }
+  .tv-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tv-acts button { height: 30px; padding: 0 10px; font-size: 12.5px; }
+  .tv-acts .danger { color: #e53935; border-color: rgba(229,57,53,.4); }
+
   /* The Netherlands is portrait-shaped; at full card width the map would be
      ~1.2x taller than it is wide. Side-by-side with the alert list keeps both
      on screen, and collapses to one column on a phone or a narrow sidebar. */
@@ -1394,6 +1435,12 @@ class NlAlertPanel extends HTMLElement {
     this._selected = null;
     this._testResults = {};
     this._testRunning = {};
+    // Tv's section state (loaded lazily when the section is first opened).
+    this._tvs = [];
+    this._tvLoaded = false;
+    this._tvExpected = "";
+    this._tvBusy = {};
+    this._tvFeedback = null;
     this._toast = null;
     this._timer = null;
     this._dialogOpen = false;
@@ -3067,6 +3114,17 @@ class NlAlertPanel extends HTMLElement {
         },
       },
       {
+        id: "tvs",
+        label: "Tv's",
+        title: "Tv's",
+        lead:
+          "Toon NL-Alert automatisch op een Android TV zodra er een melding in " +
+          "jouw gebied is. Home Assistant installeert de app op de tv en opent " +
+          "hem bij een alert, zonder app-winkel.",
+        fields: [],
+        rows: () => this._tvRows(),
+      },
+      {
         id: "luchtalarm",
         label: "Luchtalarmtest",
         title: "Maandelijkse test (luchtalarm)",
@@ -3986,6 +4044,336 @@ class NlAlertPanel extends HTMLElement {
       this._wireSettings();
       this._wirePickers();
     });
+
+    // Tv's section. The add-form fields must not reach the settings
+    // container's autosave listener, or every keystroke would re-save the
+    // (unrelated) options and reload the entry.
+    ["tv_ip", "tv_name", "tv_area"].forEach((id) => {
+      const node = root.getElementById(id);
+      if (!node) return;
+      node.addEventListener("input", (ev) => ev.stopPropagation());
+      node.addEventListener("change", (ev) => ev.stopPropagation());
+    });
+    on("tv_add", "click", () => this._tvAdd());
+    on("tv_ip", "keydown", (ev) => {
+      if (ev.key === "Enter") this._tvAdd();
+    });
+    const tvList = root.getElementById("tv-list");
+    if (tvList) this._tvBindList(tvList);
+    if (this._section === "tvs") this._tvEnsureLoaded();
+  }
+
+
+  /* ── Tv's ──────────────────────────────────────────────────────────────── */
+
+  _tvRows() {
+    const help = `
+      <div class="tv-help">
+        <h4>Eenmalig op de tv <span class="tag">ontwikkelaar</span></h4>
+        <ol>
+          <li>Ga op de tv naar <code>Instellingen › Apparaatvoorkeuren › Over</code>
+            en tik 7× op <code>Build</code>.</li>
+          <li>Open <code>Ontwikkelaarsopties</code> en zet
+            <code>USB-foutopsporing</code> en <code>Netwerk-foutopsporing</code> aan.</li>
+          <li>Zet <code>Netwerkstandby</code> (ontwaken via wifi) aan, zodat de tv
+            ook uit stand-by te wekken is.</li>
+          <li>Bij het toevoegen vraagt de tv eenmalig
+            <em>"Debuggen via dit apparaat toestaan?"</em> — accepteer dat op het scherm.</li>
+        </ol>
+      </div>`;
+
+    const areas = this._tvAreaList();
+    const areaSelect = areas.length
+      ? `<select class="ar" id="tv_area">
+           <option value="">— ruimte —</option>
+           ${areas
+             .map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`)
+             .join("")}
+         </select>`
+      : "";
+    const expected = this._tvExpected
+      ? `Home Assistant installeert app-versie <code>v${escapeHtml(
+          this._tvExpected
+        )}</code> van de GitHub-release via ADB.`
+      : "Home Assistant installeert de app van de GitHub-release via ADB.";
+    const add = `
+      <div class="tv-add">
+        <input class="ip" type="text" id="tv_ip" placeholder="IP-adres, bijv. 192.168.0.106">
+        <input class="nm" type="text" id="tv_name" placeholder="Naam (optioneel)">
+        ${areaSelect}
+        <button class="tv-primary" id="tv_add">Toevoegen &amp; installeren</button>
+      </div>
+      <p class="tv-note">${expected}</p>`;
+
+    return (
+      help +
+      add +
+      `<div id="tv-feedback-slot">${this._tvFeedbackHtml()}</div>` +
+      `<div id="tv-list">${this._tvListHtml()}</div>`
+    );
+  }
+
+  _tvFeedbackHtml() {
+    const fb = this._tvFeedback;
+    if (!fb) return "";
+    return `<div class="tv-feedback ${fb.kind}">${escapeHtml(fb.text)}</div>`;
+  }
+
+  _tvListHtml() {
+    if (!this._tvLoaded) return `<div class="tv-empty">Tv's laden…</div>`;
+    if (!this._tvs.length) {
+      return `<div class="tv-empty">Nog geen tv's gekoppeld.</div>`;
+    }
+    return this._tvs.map((tv) => this._tvCard(tv)).join("");
+  }
+
+  _tvCard(tv) {
+    const host = tv.host;
+    const busy = this._tvBusy[host];
+    const glyph =
+      `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" ` +
+      `stroke="currentColor" stroke-width="2" stroke-linecap="round" ` +
+      `stroke-linejoin="round"><rect x="2" y="5" width="20" height="13" rx="2"/>` +
+      `<path d="M8 21h8"/></svg>`;
+    const parts = [host];
+    if (tv.area) parts.push(tv.area);
+    parts.push(tv.app_version ? `app v${tv.app_version}` : "nog niet gekoppeld");
+    const sub = parts.join(" · ");
+
+    let badge;
+    let acts;
+    if (busy) {
+      badge = `<span class="tv-badge busy">${escapeHtml(busy)}…</span>`;
+      acts = "";
+    } else if (tv.update_available) {
+      badge = `<span class="tv-badge upd">Update → v${escapeHtml(
+        tv.expected_version || this._tvExpected
+      )}</span>`;
+      acts =
+        `<button class="tv-primary" data-tv-update="${escapeHtml(host)}">Bijwerken</button>` +
+        `<button data-tv-test="${escapeHtml(host)}">Test</button>` +
+        `<button data-tv-pair="${escapeHtml(host)}">Koppel opnieuw</button>` +
+        `<button class="danger" data-tv-remove="${escapeHtml(host)}">Verwijderen</button>`;
+    } else {
+      badge = `<span class="tv-badge ok">Actueel</span>`;
+      acts =
+        `<button data-tv-test="${escapeHtml(host)}">Test</button>` +
+        `<button data-tv-pair="${escapeHtml(host)}">Koppel opnieuw</button>` +
+        `<button class="danger" data-tv-remove="${escapeHtml(host)}">Verwijderen</button>`;
+    }
+
+    return `
+      <div class="tv-row">
+        <div class="glyph">${glyph}</div>
+        <div class="meta">
+          <div class="name">${escapeHtml(tv.name || host)}</div>
+          <div class="sub">${escapeHtml(sub)}</div>
+        </div>
+        <div class="right">${badge}<div class="tv-acts">${acts}</div></div>
+      </div>`;
+  }
+
+  _tvAreaList() {
+    const areas =
+      this._hass && this._hass.areas ? Object.values(this._hass.areas) : [];
+    return areas
+      .map((a) => a && a.name)
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b, "nl"));
+  }
+
+  _tvBindList(list) {
+    list
+      .querySelectorAll("[data-tv-test]")
+      .forEach((b) =>
+        b.addEventListener("click", () => this._tvTest(b.dataset.tvTest))
+      );
+    list
+      .querySelectorAll("[data-tv-update]")
+      .forEach((b) =>
+        b.addEventListener("click", () => this._tvUpdate(b.dataset.tvUpdate))
+      );
+    list
+      .querySelectorAll("[data-tv-pair]")
+      .forEach((b) =>
+        b.addEventListener("click", () => this._tvPair(b.dataset.tvPair))
+      );
+    list
+      .querySelectorAll("[data-tv-remove]")
+      .forEach((b) =>
+        b.addEventListener("click", () => this._tvRemove(b.dataset.tvRemove))
+      );
+  }
+
+  /** Repaint only the list and feedback, so the add-form inputs keep focus. */
+  _tvRepaint() {
+    const list = this.shadowRoot.getElementById("tv-list");
+    if (list) {
+      list.innerHTML = this._tvListHtml();
+      this._tvBindList(list);
+    }
+    const slot = this.shadowRoot.getElementById("tv-feedback-slot");
+    if (slot) slot.innerHTML = this._tvFeedbackHtml();
+  }
+
+  _tvEnsureLoaded() {
+    if (this._tvLoaded) {
+      this._tvRepaint();
+      return;
+    }
+    this._tvReload();
+  }
+
+  async _tvReload() {
+    try {
+      const res = await this._hass.callWS({ type: "nl_alert/tv_list" });
+      this._tvs = res.tvs || [];
+      this._tvExpected = res.expected_version || this._tvExpected;
+      this._tvLoaded = true;
+    } catch (err) {
+      this._tvLoaded = true;
+      this._tvFeedback = {
+        kind: "error",
+        text: `Kon de tv-lijst niet laden: ${err.message || err}`,
+      };
+    }
+    this._tvRepaint();
+  }
+
+  _tvErrText(err) {
+    const code = err && err.code;
+    const msg = (err && err.message) || String(err);
+    if (code === "auth_required") return msg;
+    if (code === "apk_error") return `De app kon niet worden opgehaald: ${msg}`;
+    if (code === "not_found" || code === "pair_error" || code === "tv_error")
+      return msg;
+    return `Mislukt: ${msg}`;
+  }
+
+  async _tvAdd() {
+    const root = this.shadowRoot;
+    const ip = (root.getElementById("tv_ip")?.value || "").trim();
+    const name = (root.getElementById("tv_name")?.value || "").trim();
+    const area = (root.getElementById("tv_area")?.value || "").trim();
+    this._tvFeedback = null;
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+      this._tvFeedback = {
+        kind: "error",
+        text: "Vul een geldig IP-adres in, bijv. 192.168.0.106.",
+      };
+      this._tvRepaint();
+      return;
+    }
+    const btn = root.getElementById("tv_add");
+    const prev = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Bezig…";
+    }
+    try {
+      const res = await this._hass.callWS({
+        type: "nl_alert/tv_add",
+        host: ip,
+        name,
+        area,
+        mac: "",
+      });
+      const who = (res.tv && res.tv.name) || ip;
+      this._tvFeedback = res.paired
+        ? {
+            kind: "ok",
+            text: `${who} toegevoegd, de app is geïnstalleerd en gekoppeld.`,
+          }
+        : {
+            kind: "error",
+            text:
+              res.pair_detail ||
+              `${who} toegevoegd en de app is geïnstalleerd, maar nog niet gekoppeld.`,
+          };
+      ["tv_ip", "tv_name"].forEach((id) => {
+        const node = root.getElementById(id);
+        if (node) node.value = "";
+      });
+      await this._tvReload();
+    } catch (err) {
+      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
+      this._tvRepaint();
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prev;
+      }
+    }
+  }
+
+  async _tvTest(host) {
+    this._tvBusy[host] = "Testen";
+    this._tvFeedback = null;
+    this._tvRepaint();
+    try {
+      await this._hass.callWS({ type: "nl_alert/tv_test", host });
+      this._tvFeedback = { kind: "ok", text: "Testmelding naar de tv gestuurd." };
+    } catch (err) {
+      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
+    } finally {
+      delete this._tvBusy[host];
+      this._tvRepaint();
+    }
+  }
+
+  async _tvPair(host) {
+    this._tvBusy[host] = "Koppelen";
+    this._tvFeedback = null;
+    this._tvRepaint();
+    try {
+      await this._hass.callWS({ type: "nl_alert/tv_pair", host });
+      this._tvFeedback = { kind: "ok", text: "De tv is opnieuw gekoppeld." };
+    } catch (err) {
+      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
+    } finally {
+      delete this._tvBusy[host];
+      this._tvRepaint();
+    }
+  }
+
+  async _tvUpdate(host) {
+    this._tvBusy[host] = "Bijwerken";
+    this._tvFeedback = null;
+    this._tvRepaint();
+    try {
+      await this._hass.callWS({ type: "nl_alert/tv_update", host });
+      this._tvFeedback = { kind: "ok", text: "De app is bijgewerkt." };
+      delete this._tvBusy[host];
+      await this._tvReload();
+    } catch (err) {
+      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
+      delete this._tvBusy[host];
+      this._tvRepaint();
+    }
+  }
+
+  async _tvRemove(host) {
+    const tv = (this._tvs || []).find((t) => t.host === host);
+    const label = (tv && tv.name) || host;
+    if (
+      !window.confirm(
+        `"${label}" uit de lijst verwijderen? De app blijft op de tv staan.`
+      )
+    ) {
+      return;
+    }
+    this._tvBusy[host] = "Verwijderen";
+    this._tvFeedback = null;
+    this._tvRepaint();
+    try {
+      await this._hass.callWS({ type: "nl_alert/tv_remove", host });
+      delete this._tvBusy[host];
+      await this._tvReload();
+    } catch (err) {
+      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
+      delete this._tvBusy[host];
+      this._tvRepaint();
+    }
   }
 
 

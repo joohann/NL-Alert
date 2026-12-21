@@ -19,6 +19,8 @@
     "loggers": [
         "nl_alert"
     ],
-    "requirements": [],
-    "version": "0.31.3"
+    "requirements": [
+        "adb-shell[async]==0.4.4"
+    ],
+    "version": "0.32.1"
 }
