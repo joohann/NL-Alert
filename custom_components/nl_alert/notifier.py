@@ -1463,13 +1463,22 @@ async def _async_notify(
 async def _async_launch_tvs(
     hass: HomeAssistant, options: dict[str, Any]
 ) -> list[dict[str, str]]:
-    """Wake every paired Android TV and open the NL-Alert app on it.
+    """Wake every configured TV and show the alert on it.
 
     A visual alert, so it runs day and night. Each TV is handled concurrently
     and in isolation: one unreachable set (or one that has not yet accepted
     the ADB prompt) never holds up the others or the rest of the pipeline.
     Imports are lazy because the whole TV feature is optional — nothing here
-    loads ``adb-shell`` unless a TV is actually configured.
+    loads ``adb-shell`` unless an Android TV is actually configured.
+
+    Two paths, per TV:
+
+    * A ``cec_switch`` (on either kind) is turned on **first**. This physically
+      powers a standby set on over HDMI-CEC and routes it to the right input,
+      and keeps working even when ADB or the app does not — the reliability
+      path the user asked for.
+    * An Android TV then also gets the app launched over ADB. A CEC-only older
+      TV stops after the CEC power-on; it has no app.
     """
     from . import tv_store, tv_ws  # noqa: PLC0415
     from .tv_adb import TvAdb, TvAdbAuthError, TvAdbError  # noqa: PLC0415
@@ -1478,27 +1487,48 @@ async def _async_launch_tvs(
     if not tvs:
         return []
 
-    try:
-        signer = await tv_ws.prepare_signer(hass)
-    except Exception as err:  # noqa: BLE001 - must never abort the alert pipeline
-        _LOGGER.error("NL-Alert: could not prepare the ADB key: %s", err)
-        return [_step("tv", "error", f"ADB-sleutel kon niet worden klaargezet: {err}")]
+    # Only Android TVs need the ADB key; a CEC-only setup must not fail just
+    # because the key could not be built.
+    signer = None
+    if any(not tv.is_cec_only for tv in tvs):
+        try:
+            signer = await tv_ws.prepare_signer(hass)
+        except Exception as err:  # noqa: BLE001 - must never abort the pipeline
+            _LOGGER.error("NL-Alert: could not prepare the ADB key: %s", err)
+            return [
+                _step("tv", "error", f"ADB-sleutel kon niet worden klaargezet: {err}")
+            ]
 
-    async def _one(stored) -> dict[str, str]:
+    async def _one(stored) -> list[dict[str, str]]:
         label = stored.name or stored.host
+        steps: list[dict[str, str]] = []
+        if stored.cec_switch:
+            try:
+                await hass.services.async_call(
+                    "switch", "turn_on", {"entity_id": stored.cec_switch}, blocking=True
+                )
+                steps.append(_step("tv", "ok", f"{label}: tv aangezet via CEC."))
+            except Exception as err:  # noqa: BLE001 - CEC must not abort the rest
+                steps.append(
+                    _step("tv", "error", f"{label}: CEC aanzetten mislukte: {err}")
+                )
+        if stored.is_cec_only:
+            return steps
         try:
             await TvAdb(stored.host, signer=signer).present_alert(
                 mac=stored.mac or None
             )
-            return _step("tv", "ok", f"{label}: app geopend.")
+            steps.append(_step("tv", "ok", f"{label}: app geopend."))
         except TvAdbAuthError:
-            return _step(
-                "tv", "error", f"{label}: debuggen nog niet toegestaan op de tv."
+            steps.append(
+                _step("tv", "error", f"{label}: debuggen nog niet toegestaan op de tv.")
             )
         except TvAdbError as err:
-            return _step("tv", "error", f"{label}: {err}")
+            steps.append(_step("tv", "error", f"{label}: {err}"))
+        return steps
 
-    return list(await asyncio.gather(*[_one(tv) for tv in tvs]))
+    per_tv = await asyncio.gather(*[_one(tv) for tv in tvs])
+    return [step for steps in per_tv for step in steps]
 
 
 async def async_dispatch_alert(

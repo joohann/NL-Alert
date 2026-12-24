@@ -5,22 +5,35 @@ Pure data handling, **no Home Assistant imports**: the websocket layer
 the list with the helpers here, and writes it back with
 ``async_update_entry(entry, options={**entry.options, CONF_TVS: dump_tvs(...)})``.
 
-A TV is keyed by its ``host`` (IP). Re-adding the same host updates the
+A TV is keyed by its ``host``. Re-adding the same host updates the
 existing record in place and keeps its position, so the panel list does not
 reshuffle when a TV is re-paired or its app is updated.
 
+Two kinds of TV live in the same list (``kind``):
+
+* ``"android"`` (default): an Android TV that runs the NL-Alert app, installed
+  and launched over ADB. Its ``host`` is the TV's IP. It may *also* carry a
+  ``cec_switch`` so the integration can physically power the set on over
+  HDMI-CEC before launching the app, which keeps working even when ADB does
+  not.
+* ``"cec"``: an older TV that cannot run the app. It has no IP and no ADB; the
+  integration only turns on its ``cec_switch`` when an alert fires. Such a TV
+  is keyed by that switch's ``entity_id`` (stored in ``host``), which is the
+  one value guaranteed present and unique for it.
+
 New in 0.32.0 (TV onboarding, fragment 2: storage model).
+Extended in 0.34.0 (HDMI-CEC: ``kind`` + ``cec_switch``).
 """
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-from .const import CONF_TVS
+from .const import CONF_TVS, TV_KIND_ANDROID, TV_KIND_CEC
 
 
 @dataclass(frozen=True, slots=True)
 class StoredTv:
-    """One paired Android TV."""
+    """One TV the integration knows: an Android TV, or a CEC-only older set."""
 
     host: str
     name: str = ""
@@ -28,10 +41,15 @@ class StoredTv:
     mac: str = ""
     app_version: str = ""
     added_at: str = ""
+    kind: str = TV_KIND_ANDROID
+    cec_switch: str = ""
 
     @classmethod
     def from_dict(cls, data: dict) -> "StoredTv":
         """Build from a stored dict, ignoring unknown keys and filling blanks."""
+        kind = str(data.get("kind", "") or "").strip().lower()
+        if kind not in (TV_KIND_ANDROID, TV_KIND_CEC):
+            kind = TV_KIND_ANDROID
         return cls(
             host=str(data.get("host", "")).strip(),
             name=str(data.get("name", "")),
@@ -39,7 +57,14 @@ class StoredTv:
             mac=str(data.get("mac", "")),
             app_version=str(data.get("app_version", "")),
             added_at=str(data.get("added_at", "")),
+            kind=kind,
+            cec_switch=str(data.get("cec_switch", "") or "").strip(),
         )
+
+    @property
+    def is_cec_only(self) -> bool:
+        """True for an older CEC-only TV (no app, no ADB)."""
+        return self.kind == TV_KIND_CEC
 
     def to_dict(self) -> dict:
         return asdict(self)

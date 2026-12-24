@@ -1,6 +1,10 @@
 # NL-Alert voor Home Assistant
 
 <p align="center">
+  <img src="docs/banner-disclaimer.svg" width="820" alt="Onofficieel hulpmiddel. Vertrouw hier nooit alleen op. Geen band met de Rijksoverheid, het ministerie van Justitie en Veiligheid of NL-Alert. De gegevens van public-warning.app kunnen vertragen of uitvallen. NL-Alert op je telefoon en het luchtalarm blijven leidend.">
+</p>
+
+<p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/joohann/NL-Alert?label=release" alt="Latest release"></a>
   <a href="../../actions/workflows/validate.yml"><img src="https://github.com/joohann/NL-Alert/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
   <a href="../../actions/workflows/hassfest.yml"><img src="https://github.com/joohann/NL-Alert/actions/workflows/hassfest.yml/badge.svg" alt="Hassfest"></a>
@@ -22,9 +26,7 @@
 
 ---
 
-Custom integration die actieve NL-Alert waarschuwingen ophaalt en doorgeeft aan je huis: alarm door de speakers, een gesproken aankondiging, een kritieke notificatie op je telefoon en het gewaarschuwde gebied op een kaart.
-
-> Onofficieel. Geen band met de Rijksoverheid of het ministerie van Justitie en Veiligheid. Gegevens komen van de publieke API van [public-warning.app](https://api.public-warning.app). **Vertrouw hier nooit alleen op** — NL-Alert op je telefoon en de sirene blijven leidend.
+Custom integration die actieve NL-Alert waarschuwingen ophaalt en doorgeeft aan je huis: alarm door de speakers, een gesproken aankondiging, een kritieke notificatie op je telefoon, de Android TV-app op je televisie en het gewaarschuwde gebied op een kaart.
 
 ## Functionaliteit
 
@@ -40,7 +42,8 @@ Custom integration die actieve NL-Alert waarschuwingen ophaalt en doorgeeft aan 
 
 **Notificaties en TV**
 - Kritieke notificaties: iOS critical alert en Android alarm-stream. Voor toestellen die de alarm-stream negeren (veel Samsungs) is er per toestel een gesproken variant.
-- Cast een Lovelace-view naar een Chromecast, inclusief de TV eerst aanzetten.
+- Android TV-app: installeert en koppelt zich via ADB vanuit de tab TV's, en opent bij een melding vanzelf schermvullend op de tv.
+- Oudere tv's: koppel per tv een HDMI-CEC-module; de integratie zet de tv dan zelf aan en op de juiste bron, ook als ADB of de app hapert.
 
 **Paneel met kaart**
 - Landelijk overzicht, geschiedenis met locatie, slepen, zoomen en dubbelklikken. De kaartlaag is instelbaar: OpenStreetMap, Esri, of je eigen tegel-URL.
@@ -71,6 +74,26 @@ Alles wat nu speelt in één blik: de kaart van Nederland met het gewaarschuwde 
 </p>
 
 Elke instelling zit in één scherm, verdeeld over een rail: speakers, alarmgeluid, stem, notificaties, nachtmodus, TV en de tests. De keuzelijsten zijn doorzoekbaar en opslaan gaat vanzelf. Klopt er iets niet, dan zegt het paneel precies wát — een verdwenen media player, een ontbrekend geluidsbestand, een TTS-engine die niet gekozen is.
+
+## TV's
+
+Een melding hoort ook op de tv. Twee manieren, naast elkaar te gebruiken, beide in te stellen in de tab **TV's** van het paneel:
+
+- **Android TV**: Home Assistant installeert de NL-Alert-app via ADB en opent hem schermvullend bij een melding. Daarna keert de tv terug naar wat je keek. Geen app-winkel nodig.
+- **Oudere tv zonder app**: koppel een HDMI-CEC-module. Bij een melding zet NL-Alert de tv via die module aan en op de juiste bron. Dit loopt buiten de app om, dus het werkt ook als ADB of de app hapert. Een Android TV mag die CEC-schakelaar ook krijgen, zodat de tv eerst fysiek aangaat en de app daarna in beeld komt.
+
+<p align="center">
+  <img src="docs/tv-app-alert.png" width="430" alt="De NL-Alert-app op een Android TV toont een melding schermvullend, met de tekst links en het getroffen gebied op een kaart rechts">
+  &nbsp;
+  <img src="docs/tv-app-idle.png" width="430" alt="De NL-Alert-app in ruststand: het logo en 'Geen actieve meldingen'">
+</p>
+
+Eenmalig op een Android TV: zet onder **Ontwikkelaarsopties** zowel `USB-foutopsporing` als `Netwerk-foutopsporing` aan, zet `Netwerkstandby` aan zodat de tv uit stand-by te wekken is, en accepteer eenmalig *"Debuggen via dit apparaat toestaan?"* op het scherm.
+
+### Hardware voor oudere tv's
+
+- **HDMI-CEC-module (ESP)**: [voorbeeld op AliExpress](https://nl.aliexpress.com/item/1005009725684108.html). De module hangt in de HDMI-keten en stuurt CEC-commando's.
+- **Firmware**: flash [`esphome/nl-alert-cec.yaml`](esphome/nl-alert-cec.yaml) met ESPHome (vereist ESPHome 2026.11 of nieuwer). De module levert daarna een `switch`-entiteit die je in de tab TV's als CEC-schakelaar aan de tv koppelt.
 
 ## Installatie
 
@@ -112,7 +135,7 @@ Er is ook een service `nl_alert.test_alert` en een Lovelace-kaart `custom:nl-ale
 ## Beperkingen / aandachtspunten
 
 - **Het paneel is alleen Nederlands.** De config flow is NL en EN; de paneelteksten nog niet.
-- **Casten vereist HTTPS.** HA Cast werkt alleen als je instantie via HTTPS bereikbaar is (Nabu Casa Cloud of een eigen certificaat).
+- **De TV-app vereist ADB over netwerk.** De tv moet `Netwerk-foutopsporing` aan hebben staan en deze Home Assistant eenmalig toestaan. Een oudere tv zonder app koppel je in plaats daarvan via een HDMI-CEC-module.
 - **Kritieke notificaties zijn een verzoek, geen garantie.** Op iOS alleen met Apple's critical-alert-recht; op Android hangt het van het toestel af.
 - **Kaartlagen veranderen.** CARTO zet sinds augustus 2026 "API KEY REQUIRED" in elke tegel. Standaard is nu OpenStreetMap; Esri staat als alternatief klaar en je kunt elke andere tegel-URL invullen.
 - **Exacte timing.** De maandelijkse test vuurt op de seconde, maar tussen het commando en geluid uit een cloud-gekoppelde speaker zit latentie.
@@ -134,12 +157,14 @@ MIT — zie [LICENSE](LICENSE).
 # English
 
 <p align="center">
+  <img src="docs/banner-disclaimer-en.svg" width="820" alt="Unofficial tool. Never rely on this alone. Not affiliated with or endorsed by the Dutch government or NL-Alert. Data from public-warning.app can be delayed or go offline. NL-Alert on your phone and the sirens remain authoritative.">
+</p>
+
+<p align="center">
   <a href="#nl-alert-voor-home-assistant"><img src="https://img.shields.io/badge/Nederlands%20boven-ffe500?style=for-the-badge&logo=googletranslate&logoColor=111111" alt="Lees in het Nederlands"></a>
 </p>
 
-A Home Assistant custom integration that fetches active NL-Alert warnings and passes them to your home: an alarm over the speakers, a spoken announcement, a critical notification on your phone, and the warned area on a map. NL-Alert is the Dutch national public warning system.
-
-> Unofficial. Not affiliated with or endorsed by the Dutch government. Data comes from the public API at [public-warning.app](https://api.public-warning.app). **Never rely on this alone** — NL-Alert on your phone and the sirens remain authoritative.
+A Home Assistant custom integration that fetches active NL-Alert warnings and passes them to your home: an alarm over the speakers, a spoken announcement, a critical notification on your phone, the Android TV app on your television, and the warned area on a map. NL-Alert is the Dutch national public warning system.
 
 ## Features
 
@@ -155,7 +180,8 @@ A Home Assistant custom integration that fetches active NL-Alert warnings and pa
 
 **Notifications and TV**
 - Critical notifications: iOS critical alert and the Android alarm stream. For devices that ignore the alarm stream (many Samsungs) there is a per-device spoken variant.
-- Cast a Lovelace view to a Chromecast, waking the TV first.
+- Android TV app: installs and pairs itself over ADB from the TVs tab, and opens full-screen on the TV when an alert fires.
+- Older TVs: attach an HDMI-CEC module per TV; the integration then powers the set on and selects the right input itself, even when ADB or the app fails.
 
 **Panel with a map**
 - National overview, history with location, drag, zoom and double-click. The map layer is configurable: OpenStreetMap, Esri, or your own tile URL.
@@ -186,6 +212,26 @@ Everything going on right now at a glance: the map of the Netherlands with the w
 </p>
 
 Every setting lives in one screen, split over a rail: speakers, alarm sound, voice, notifications, night mode, TV and the tests. The pickers are searchable and saving happens on its own. If something is wrong, the panel says exactly what — a media player that is gone, a missing sound file, a TTS engine that was not picked.
+
+## TVs
+
+An alert belongs on the TV too. Two ways, usable side by side, both set up in the **TVs** tab of the panel:
+
+- **Android TV**: Home Assistant installs the NL-Alert app over ADB and opens it full-screen when an alert fires. Afterwards the TV returns to what you were watching. No app store needed.
+- **Older TV without an app**: attach an HDMI-CEC module. On an alert NL-Alert powers the TV on through that module and selects the right input. This runs outside the app, so it keeps working even when ADB or the app fails. An Android TV may carry that CEC switch too, so the set physically powers on first and the app then appears.
+
+<p align="center">
+  <img src="docs/tv-app-alert.png" width="430" alt="The NL-Alert app on an Android TV showing an alert full-screen, with the text on the left and the affected area on a map on the right">
+  &nbsp;
+  <img src="docs/tv-app-idle.png" width="430" alt="The NL-Alert app at rest: the logo and 'No active alerts'">
+</p>
+
+One-off on an Android TV: under **Developer options** turn on both `USB debugging` and `Network debugging`, turn on `Network standby` so the set can be woken from standby, and accept *"Allow debugging from this device?"* on screen once.
+
+### Hardware for older TVs
+
+- **HDMI-CEC module (ESP)**: [example on AliExpress](https://nl.aliexpress.com/item/1005009725684108.html). The module sits in the HDMI chain and sends CEC commands.
+- **Firmware**: flash [`esphome/nl-alert-cec.yaml`](esphome/nl-alert-cec.yaml) with ESPHome (requires ESPHome 2026.11 or later). The module then exposes a `switch` entity that you attach as the CEC switch to the TV in the TVs tab.
 
 ## Installation
 
@@ -227,7 +273,7 @@ There is also a `nl_alert.test_alert` service and a Lovelace card `custom:nl-ale
 ## Notes
 
 - **The panel is Dutch only.** The config flow is NL and EN; the panel text is not yet.
-- **Casting requires HTTPS.** HA Cast only works when your instance is reachable over HTTPS (Nabu Casa Cloud or your own certificate).
+- **The TV app needs ADB over the network.** The TV must have `Network debugging` on and allow this Home Assistant once. An older TV without an app is attached through an HDMI-CEC module instead.
 - **Critical notifications are a request, not a guarantee.** On iOS only with Apple's critical-alert entitlement; on Android it depends on the device.
 - **Map layers change.** Since August 2026 CARTO stamps "API KEY REQUIRED" on every tile. The default is now OpenStreetMap; Esri is ready as an alternative and you can fill in any other tile URL.
 - **Exact timing.** The monthly test fires on the second, but there is latency between the command and sound from a cloud-connected speaker.

@@ -37,7 +37,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_TVS, DOMAIN, TV_APP_VERSION, TV_OAUTH_CLIENT_ID
+from .const import (
+    CONF_TVS,
+    DOMAIN,
+    TV_APP_VERSION,
+    TV_KIND_ANDROID,
+    TV_KIND_CEC,
+    TV_OAUTH_CLIENT_ID,
+)
 from . import tv_adb, tv_apk, tv_store
 
 _LOGGER = logging.getLogger(__name__)
@@ -71,12 +78,32 @@ def _save(hass: HomeAssistant, entry: ConfigEntry, tvs: list[tv_store.StoredTv])
 
 
 def _tv_payload(tv: tv_store.StoredTv) -> dict:
-    """One stored TV as the panel sees it, with the update flag computed."""
+    """One stored TV as the panel sees it, with the update flag computed.
+
+    A CEC-only TV runs no app, so it never expects a version and is never
+    "behind": the panel shows no update/pair/test-over-ADB affordances for it.
+    """
+    if tv.is_cec_only:
+        return {**tv.to_dict(), "expected_version": "", "update_available": False}
     return {
         **tv.to_dict(),
         "expected_version": TV_APP_VERSION,
         "update_available": tv_apk.update_available(tv.app_version, TV_APP_VERSION),
     }
+
+
+async def _turn_on_cec(hass: HomeAssistant, entity_id: str) -> None:
+    """Power a TV on over HDMI-CEC by turning on its switch entity.
+
+    Raises :class:`ValueError` when the entity is gone (so a stale pairing is
+    reported, not silently ignored). The switch itself is the ESPHome CEC board
+    whose ``turn_on`` sends the CEC power-on and routes to the right HDMI input.
+    """
+    if hass.states.get(entity_id) is None:
+        raise ValueError(f"CEC-schakelaar {entity_id} bestaat niet (meer)")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": entity_id}, blocking=True
+    )
 
 
 async def prepare_signer(hass: HomeAssistant):
@@ -204,6 +231,17 @@ def _send_adb_error(connection, msg_id, err: Exception) -> None:
         connection.send_error(msg_id, "tv_error", str(err))
 
 
+def _send_unexpected(connection, msg_id, err: Exception) -> None:
+    """Last resort: turn any unhandled error into a readable panel message.
+
+    Without this an exception the specific handlers do not expect bubbles up to
+    Home Assistant's websocket layer and reaches the panel as a bare
+    "Unknown error". A readable line is always better than that.
+    """
+    detail = str(err).strip() or type(err).__name__
+    connection.send_error(msg_id, "tv_error", f"Onverwachte fout: {detail}")
+
+
 # ── Commands ─────────────────────────────────────────────────────────────────
 
 
@@ -232,18 +270,58 @@ async def ws_tv_list(hass: HomeAssistant, connection, msg) -> None:
         vol.Optional("name", default=""): str,
         vol.Optional("area", default=""): str,
         vol.Optional("mac", default=""): str,
+        vol.Optional("kind", default=TV_KIND_ANDROID): str,
+        vol.Optional("cec_switch", default=""): str,
     }
 )
 @websocket_api.async_response
 async def ws_tv_add(hass: HomeAssistant, connection, msg) -> None:
-    """Install the app on a TV over ADB and remember it."""
+    """Add a TV: install the app over ADB (Android), or store a CEC-only set."""
     entry = _first_entry(hass)
     if entry is None:
         connection.send_error(msg["id"], "not_found", "NL-Alert is niet ingesteld")
         return
 
+    kind = (
+        TV_KIND_CEC
+        if (msg.get("kind") or "").strip().lower() == TV_KIND_CEC
+        else TV_KIND_ANDROID
+    )
+    cec_switch = (msg.get("cec_switch") or "").strip()
+
+    if kind == TV_KIND_CEC:
+        # Older TV with no app: no ADB at all, keyed by its switch entity.
+        if not cec_switch:
+            connection.send_error(
+                msg["id"], "tv_error", "Kies een CEC-schakelaar voor deze oudere tv."
+            )
+            return
+        if hass.states.get(cec_switch) is None:
+            connection.send_error(
+                msg["id"], "tv_error", f"De schakelaar {cec_switch} bestaat niet."
+            )
+            return
+        tv = tv_store.StoredTv(
+            host=cec_switch,
+            name=msg.get("name") or cec_switch,
+            area=msg.get("area") or "",
+            kind=TV_KIND_CEC,
+            cec_switch=cec_switch,
+            added_at=dt_util.utcnow().isoformat(),
+        )
+        _save(hass, entry, tv_store.upsert_tv(_stored(entry), tv))
+        connection.send_result(
+            msg["id"], {"success": True, "tv": _tv_payload(tv), "paired": True}
+        )
+        return
+
     host = msg["host"].strip()
     given_mac = (msg.get("mac") or "").strip()
+    if cec_switch and hass.states.get(cec_switch) is None:
+        connection.send_error(
+            msg["id"], "tv_error", f"De schakelaar {cec_switch} bestaat niet."
+        )
+        return
 
     try:
         apk_path = await hass.async_add_executor_job(
@@ -264,6 +342,10 @@ async def ws_tv_add(hass: HomeAssistant, connection, msg) -> None:
         _LOGGER.warning("NL-Alert: adding TV %s failed: %s", host, err)
         _send_adb_error(connection, msg["id"], err)
         return
+    except Exception as err:  # noqa: BLE001 - never surface a bare "Unknown error"
+        _LOGGER.exception("NL-Alert: unexpected error adding TV %s", host)
+        _send_unexpected(connection, msg["id"], err)
+        return
 
     mac_value = given_mac
     if not mac_value and mac:
@@ -279,6 +361,8 @@ async def ws_tv_add(hass: HomeAssistant, connection, msg) -> None:
         mac=mac_value,
         app_version=version or "",
         added_at=dt_util.utcnow().isoformat(),
+        kind=TV_KIND_ANDROID,
+        cec_switch=cec_switch,
     )
     _save(hass, entry, tv_store.upsert_tv(_stored(entry), tv))
 
@@ -320,6 +404,11 @@ async def ws_tv_update(hass: HomeAssistant, connection, msg) -> None:
     if existing is None:
         connection.send_error(msg["id"], "not_found", "Deze tv is niet bekend")
         return
+    if existing.is_cec_only:
+        connection.send_error(
+            msg["id"], "tv_error", "Deze tv heeft geen app, dus bijwerken is niet nodig."
+        )
+        return
 
     try:
         apk_path = await hass.async_add_executor_job(
@@ -334,6 +423,10 @@ async def ws_tv_update(hass: HomeAssistant, connection, msg) -> None:
     except (tv_adb.TvAdbError, tv_apk.TvApkError) as err:
         _LOGGER.warning("NL-Alert: updating TV %s failed: %s", host, err)
         _send_adb_error(connection, msg["id"], err)
+        return
+    except Exception as err:  # noqa: BLE001 - never surface a bare "Unknown error"
+        _LOGGER.exception("NL-Alert: unexpected error updating TV %s", host)
+        _send_unexpected(connection, msg["id"], err)
         return
 
     from dataclasses import replace  # noqa: PLC0415
@@ -387,12 +480,21 @@ async def ws_tv_test(hass: HomeAssistant, connection, msg) -> None:
         return
 
     try:
-        signer = await prepare_signer(hass)
-        tv = tv_adb.TvAdb(host, signer=signer)
-        await tv.present_alert(mac=existing.mac or None)
+        # CEC first (both kinds): a set in standby powers on over CEC even when
+        # ADB is unreachable, which is the whole point of the CEC path.
+        if existing.cec_switch:
+            await _turn_on_cec(hass, existing.cec_switch)
+        if not existing.is_cec_only:
+            signer = await prepare_signer(hass)
+            tv = tv_adb.TvAdb(host, signer=signer)
+            await tv.present_alert(mac=existing.mac or None)
     except (tv_adb.TvAdbError, tv_apk.TvApkError) as err:
         _LOGGER.warning("NL-Alert: testing TV %s failed: %s", host, err)
         _send_adb_error(connection, msg["id"], err)
+        return
+    except Exception as err:  # noqa: BLE001 - never surface a bare "Unknown error"
+        _LOGGER.exception("NL-Alert: unexpected error testing TV %s", host)
+        _send_unexpected(connection, msg["id"], err)
         return
 
     connection.send_result(msg["id"], {"success": True})
@@ -418,8 +520,14 @@ async def ws_tv_pair(hass: HomeAssistant, connection, msg) -> None:
         return
 
     host = msg["host"].strip()
-    if tv_store.find_tv(_stored(entry), host) is None:
+    existing = tv_store.find_tv(_stored(entry), host)
+    if existing is None:
         connection.send_error(msg["id"], "not_found", "Deze tv is niet bekend")
+        return
+    if existing.is_cec_only:
+        connection.send_error(
+            msg["id"], "tv_error", "Deze tv heeft geen app om te koppelen."
+        )
         return
 
     provision_text = await _build_provision(hass)
@@ -443,6 +551,10 @@ async def ws_tv_pair(hass: HomeAssistant, connection, msg) -> None:
     except tv_adb.TvAdbError as err:
         _LOGGER.warning("NL-Alert: pairing TV %s failed: %s", host, err)
         _send_adb_error(connection, msg["id"], err)
+        return
+    except Exception as err:  # noqa: BLE001 - never surface a bare "Unknown error"
+        _LOGGER.exception("NL-Alert: unexpected error pairing TV %s", host)
+        _send_unexpected(connection, msg["id"], err)
         return
 
     connection.send_result(msg["id"], {"success": True, "paired": True})

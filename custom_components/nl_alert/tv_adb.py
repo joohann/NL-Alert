@@ -162,6 +162,7 @@ class TvAdb:
         from adb_shell.adb_device_async import AdbDeviceTcpAsync  # noqa: PLC0415
         from adb_shell.exceptions import (  # noqa: PLC0415
             DeviceAuthError,
+            TcpTimeoutException,
             UsbReadFailedError,
         )
 
@@ -185,9 +186,20 @@ class TvAdb:
             raise TvAdbAuthError(
                 f"{self._host} has not authorised this Home Assistant yet"
             ) from err
+        except TcpTimeoutException as err:
+            # The TCP port is open but the ADB handshake never completed: either
+            # network ADB debugging is off, or the TV is still showing the
+            # authorisation dialog and waiting for a tap.
+            raise TvAdbError(
+                f"Geen ADB-antwoord van {self._host}:{self._port} "
+                f"(time-out). Zet op de tv onder Ontwikkelaarsopties "
+                "'Debuggen via netwerk' (ADB) aan, en accepteer "
+                "'Debuggen via dit apparaat toestaan?' als die op het scherm "
+                "verschijnt."
+            ) from err
         except (OSError, UsbReadFailedError, asyncio.TimeoutError) as err:
             raise TvAdbError(
-                f"could not reach {self._host}:{self._port}: {err}"
+                f"Kan {self._host}:{self._port} niet bereiken: {err}"
             ) from err
         self._device = device
         return self
@@ -220,14 +232,37 @@ class TvAdb:
         return parse_version_name(await self.shell(f"dumpsys package {TV_APP_PACKAGE}"))
 
     async def install_apk(self, local_apk_path: str) -> None:
-        """Push ``local_apk_path`` to the TV and install it (reinstall allowed)."""
+        """Push ``local_apk_path`` to the TV and install it (reinstall allowed).
+
+        When a copy signed with a different key is already present, Android
+        refuses the upgrade with ``INSTALL_FAILED_UPDATE_INCOMPATIBLE``. That
+        stale build cannot be paired by this integration anyway (``run-as``
+        needs our signature), so we uninstall it, dropping its data, and try the
+        install once more. Any other failure is surfaced verbatim.
+        """
         if self._device is None:
             raise TvAdbError("not connected")
         if not os.path.isfile(local_apk_path):
             raise TvAdbError(f"APK not found: {local_apk_path}")
         await self._device.push(local_apk_path, _DEVICE_TMP_APK)
-        out = await self.shell(f"pm install -r {_DEVICE_TMP_APK}", timeout_s=180.0)
-        await self.shell(f"rm -f {_DEVICE_TMP_APK}")
+        try:
+            out = await self.shell(f"pm install -r {_DEVICE_TMP_APK}", timeout_s=180.0)
+            if "Success" not in (out or "") and (
+                "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in (out or "")
+                or "signatures do not match" in (out or "")
+            ):
+                _LOGGER.warning(
+                    "NL-Alert: %s already has a differently-signed %s; "
+                    "uninstalling the stale copy and reinstalling",
+                    self._host,
+                    TV_APP_PACKAGE,
+                )
+                await self.shell(f"pm uninstall {TV_APP_PACKAGE}")
+                out = await self.shell(
+                    f"pm install -r {_DEVICE_TMP_APK}", timeout_s=180.0
+                )
+        finally:
+            await self.shell(f"rm -f {_DEVICE_TMP_APK}")
         if "Success" not in (out or ""):
             raise TvAdbError(f"install failed: {(out or '').strip() or '(no output)'}")
 

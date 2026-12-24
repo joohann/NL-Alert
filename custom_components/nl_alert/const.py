@@ -13,6 +13,22 @@ Changelog:
                       installed and launched over ADB from the "TV's" panel
                       tab, replaces it. Dropped the beta_features/cast_* option
                       keys, the cast test, and the make-dashboard helper.
+  0.33.1:             TV onboarding robustness: an ADB handshake time-out now
+                      reports a readable hint (enable network debugging, accept
+                      the on-screen prompt) instead of "Unknown error"; an
+                      install that hits INSTALL_FAILED_UPDATE_INCOMPATIBLE (a
+                      differently-signed copy already on the TV) uninstalls the
+                      stale app and retries; and every TV websocket command now
+                      has a fallback that turns any unexpected error into a
+                      readable message rather than a bare "Unknown error".
+  0.34.0:             HDMI-CEC support. Each TV may carry a cec_switch; when an
+                      alert fires the integration turns that switch on first, so
+                      a set in standby physically powers on over CEC even if ADB
+                      or the app fails (the reliability path). Older TVs that
+                      cannot run the app can be added as CEC-only (kind="cec"),
+                      keyed by their switch entity, with no ADB at all. A ready
+                      ESPHome firmware for the HDMI-CEC ESP ships in the repo
+                      under esphome/nl-alert-cec.yaml.
 """
 from __future__ import annotations
 
@@ -174,6 +190,11 @@ TV_APK_URL_TEMPLATE = (
 
 # entry.options key: list of stored-TV dicts (see tv_store.StoredTv).
 CONF_TVS = "tvs"
+
+# TV kinds (StoredTv.kind). "android" runs the app over ADB; "cec" is an older
+# set the integration only powers on over HDMI-CEC when an alert fires.
+TV_KIND_ANDROID = "android"
+TV_KIND_CEC = "cec"
 
 # Auto-pairing: during install Home Assistant mints an OAuth refresh token and
 # hands it to the app over ADB, so the TV skips the on-screen QR login. Home

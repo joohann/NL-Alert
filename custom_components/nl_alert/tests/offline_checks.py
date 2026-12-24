@@ -800,6 +800,31 @@ check(
 )
 check("load_tvs on empty options is empty", tv_store.load_tvs({}), [])
 
+# CEC fields and kinds (0.34.0).
+_plain = tv_store.StoredTv.from_dict({"host": "1.2.3.4"})
+check("a TV defaults to the android kind", _plain.kind, "android")
+check("an android TV is not CEC-only", _plain.is_cec_only, False)
+check("cec_switch defaults to empty", _plain.cec_switch, "")
+check(
+    "an unknown kind falls back to android",
+    tv_store.StoredTv.from_dict({"host": "x", "kind": "bogus"}).kind,
+    "android",
+)
+check(
+    "cec_switch is trimmed on load",
+    tv_store.StoredTv.from_dict({"host": "1.2.3.4", "cec_switch": " switch.x "}).cec_switch,
+    "switch.x",
+)
+_cec = tv_store.StoredTv.from_dict(
+    {"host": "switch.tv_woonkamer", "kind": "cec", "cec_switch": "switch.tv_woonkamer"}
+)
+check("a cec TV is CEC-only", _cec.is_cec_only, True)
+check(
+    "a cec TV round-trips through to_dict/from_dict",
+    tv_store.StoredTv.from_dict(_cec.to_dict()),
+    _cec,
+)
+
 
 # ── TV APK fetch (pure helpers) ─────────────────────────────────────────────
 
@@ -833,6 +858,26 @@ tv_store = load("tv_store")
 tv_ws = load("tv_ws")
 
 
+class _FakeStates:
+    """A minimal state machine: only membership matters to the CEC path."""
+
+    def __init__(self, present=("switch.tv_woonkamer",)):
+        self._present = set(present)
+
+    def get(self, entity_id):
+        return object() if entity_id in self._present else None
+
+
+class _FakeServices:
+    """Records service calls so a test can assert the CEC turn_on happened."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def async_call(self, domain, service, data, blocking=False):
+        self.calls.append((domain, service, data))
+
+
 class _FakeHass:
     """Just enough hass for the command bodies: executor + owner lookup."""
 
@@ -842,6 +887,8 @@ class _FakeHass:
 
     def __init__(self):
         self.auth = _FakeHass._Auth()
+        self.states = _FakeStates()
+        self.services = _FakeServices()
 
     async def _run(self, func, *args):
         return func(*args)
@@ -970,6 +1017,22 @@ try:
           conn_add.result and conn_add.result["paired"], False)
     check("tv_add explains the QR fallback when it cannot pair",
           bool(conn_add.result and conn_add.result.get("pair_detail")), True)
+
+    # An unexpected (non-TvAdb) error must still reach the panel as readable
+    # text, never bubble up as a bare "Unknown error".
+    class _BoomTvAdb(_FakeTvAdb):
+        async def connect(self):
+            raise RuntimeError("iets onverwachts")
+
+    tv_ws.tv_adb.TvAdb = _BoomTvAdb
+    conn_boom = _FakeConn()
+    _run(tv_ws.ws_tv_add(_FakeHass(), conn_boom,
+                         {"id": 3, "host": "5.6.7.8", "name": "X"}))
+    check("an unexpected error is caught, not raised", conn_boom.error is not None, True)
+    check("the unexpected error reads as a readable tv_error",
+          bool(conn_boom.error and conn_boom.error[0] == "tv_error"
+               and conn_boom.error[1].startswith("Onverwachte fout")), True)
+    tv_ws.tv_adb.TvAdb = _FakeTvAdb
 finally:
     tv_ws._first_entry = _orig["first_entry"]
     tv_ws._stored = _orig["stored"]
@@ -977,6 +1040,104 @@ finally:
     tv_ws.cache_dir = _orig["cache_dir"]
     tv_ws.prepare_signer = _orig["prepare_signer"]
     tv_ws.tv_apk.ensure_apk = _orig["ensure_apk"]
+    tv_ws.tv_adb.TvAdb = _orig_tvadb
+
+
+# ── TV HDMI-CEC commands (0.34.0) ───────────────────────────────────────────────
+# A CEC-only older TV is stored and tested without any ADB; the test turns the
+# switch on. update/pair are refused for it, since it has no app.
+_cec_known = tv_store.StoredTv(
+    host="switch.tv_woonkamer", name="Woonkamer",
+    kind="cec", cec_switch="switch.tv_woonkamer",
+)
+_orig_cec = {
+    "first_entry": tv_ws._first_entry,
+    "stored": tv_ws._stored,
+    "save": tv_ws._save,
+}
+tv_ws._first_entry = lambda hass: _entry
+tv_ws._save = lambda hass, entry, tvs: None
+try:
+    tv_ws._stored = lambda entry: []
+    conn = _FakeConn()
+    _run(tv_ws.ws_tv_add(_FakeHass(), conn, {
+        "id": 1, "host": "switch.tv_woonkamer", "name": "Woonkamer",
+        "kind": "cec", "cec_switch": "switch.tv_woonkamer",
+    }))
+    check("cec tv_add stores the TV without ADB", conn.error, None)
+    check("cec tv_add records the cec kind",
+          conn.result and conn.result["tv"]["kind"], "cec")
+
+    conn_missing = _FakeConn()
+    _run(tv_ws.ws_tv_add(_FakeHass(), conn_missing, {
+        "id": 2, "host": "switch.ghost", "name": "X",
+        "kind": "cec", "cec_switch": "switch.ghost",
+    }))
+    check("cec tv_add refuses a switch that does not exist",
+          bool(conn_missing.error and conn_missing.error[0] == "tv_error"), True)
+
+    tv_ws._stored = lambda entry: [_cec_known]
+    hass_test = _FakeHass()
+    conn_t = _FakeConn()
+    _run(tv_ws.ws_tv_test(hass_test, conn_t, {"id": 3, "host": "switch.tv_woonkamer"}))
+    check("cec tv_test succeeds", conn_t.error, None)
+    check("cec tv_test turns the switch on and makes no ADB call",
+          hass_test.services.calls,
+          [("switch", "turn_on", {"entity_id": "switch.tv_woonkamer"})])
+
+    conn_u = _FakeConn()
+    _run(tv_ws.ws_tv_update(_FakeHass(), conn_u, {"id": 4, "host": "switch.tv_woonkamer"}))
+    check("cec tv_update is refused (no app)",
+          bool(conn_u.error and conn_u.error[0] == "tv_error"), True)
+
+    conn_p = _FakeConn()
+    _run(tv_ws.ws_tv_pair(_FakeHass(), conn_p, {"id": 5, "host": "switch.tv_woonkamer"}))
+    check("cec tv_pair is refused (no app)",
+          bool(conn_p.error and conn_p.error[0] == "tv_error"), True)
+finally:
+    tv_ws._first_entry = _orig_cec["first_entry"]
+    tv_ws._stored = _orig_cec["stored"]
+    tv_ws._save = _orig_cec["save"]
+
+
+# An Android TV with a cec_switch turns the switch on *and* launches the app.
+_android_cec = tv_store.StoredTv(
+    host="192.168.0.134", name="Slaapkamer", app_version="0.2.0",
+    kind="android", cec_switch="switch.tv_woonkamer",
+)
+_orig_ac = {
+    "first_entry": tv_ws._first_entry,
+    "stored": tv_ws._stored,
+    "prepare_signer": tv_ws.prepare_signer,
+}
+tv_ws._first_entry = lambda hass: _entry
+tv_ws._stored = lambda entry: [_android_cec]
+tv_ws.prepare_signer = _signer
+tv_ws.tv_adb.TvAdb = _FakeTvAdb
+
+
+class _PresentAlertTvAdb(_FakeTvAdb):
+    present_called = False
+
+    async def present_alert(self, **kw):
+        _PresentAlertTvAdb.present_called = True
+
+
+tv_ws.tv_adb.TvAdb = _PresentAlertTvAdb
+try:
+    hass_ac = _FakeHass()
+    conn_ac = _FakeConn()
+    _run(tv_ws.ws_tv_test(hass_ac, conn_ac, {"id": 6, "host": "192.168.0.134"}))
+    check("android+cec tv_test succeeds", conn_ac.error, None)
+    check("android+cec tv_test turns the CEC switch on",
+          hass_ac.services.calls,
+          [("switch", "turn_on", {"entity_id": "switch.tv_woonkamer"})])
+    check("android+cec tv_test also launches the app over ADB",
+          _PresentAlertTvAdb.present_called, True)
+finally:
+    tv_ws._first_entry = _orig_ac["first_entry"]
+    tv_ws._stored = _orig_ac["stored"]
+    tv_ws.prepare_signer = _orig_ac["prepare_signer"]
     tv_ws.tv_adb.TvAdb = _orig_tvadb
 
 

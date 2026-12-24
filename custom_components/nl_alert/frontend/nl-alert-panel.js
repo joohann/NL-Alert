@@ -3014,9 +3014,11 @@ class NlAlertPanel extends HTMLElement {
         label: "TV's",
         title: "TV's",
         lead:
-          "Toon NL-Alert automatisch op een Android TV zodra er een melding in " +
-          "jouw gebied is. Home Assistant installeert de app op de tv en opent " +
-          "hem bij een alert, zonder app-winkel.",
+          "Toon NL-Alert automatisch op de tv zodra er een melding in jouw " +
+          "gebied is. Home Assistant installeert de app op een Android TV en " +
+          "opent hem bij een alert, zonder app-winkel. Een oudere tv zonder " +
+          "app voeg je toe met een HDMI-CEC-schakelaar; die zet de tv bij een " +
+          "melding aan.",
         fields: [],
         rows: () => this._tvRows(),
       },
@@ -3858,16 +3860,18 @@ class NlAlertPanel extends HTMLElement {
     // Tv's section. The add-form fields must not reach the settings
     // container's autosave listener, or every keystroke would re-save the
     // (unrelated) options and reload the entry.
-    ["tv_ip", "tv_name", "tv_area"].forEach((id) => {
+    ["tv_ip", "tv_name", "tv_area", "tv_kind", "tv_cec"].forEach((id) => {
       const node = root.getElementById(id);
       if (!node) return;
       node.addEventListener("input", (ev) => ev.stopPropagation());
       node.addEventListener("change", (ev) => ev.stopPropagation());
     });
     on("tv_add", "click", () => this._tvAdd());
+    on("tv_kind", "change", () => this._tvApplyKind());
     on("tv_ip", "keydown", (ev) => {
       if (ev.key === "Enter") this._tvAdd();
     });
+    this._tvApplyKind();
     const tvList = root.getElementById("tv-list");
     if (tvList) this._tvBindList(tvList);
     if (this._section === "tvs") this._tvEnsureLoaded();
@@ -3901,6 +3905,20 @@ class NlAlertPanel extends HTMLElement {
              .join("")}
          </select>`
       : "";
+    const switches = this._tvSwitchList();
+    const cecSelect = `<select class="ar" id="tv_cec">
+         <option value="">— CEC-schakelaar —</option>
+         ${switches
+           .map(
+             (s) =>
+               `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`
+           )
+           .join("")}
+       </select>`;
+    const kindSelect = `<select class="ar" id="tv_kind">
+         <option value="android">Android TV (app)</option>
+         <option value="cec">Oudere tv (alleen CEC)</option>
+       </select>`;
     const expected = this._tvExpected
       ? `Home Assistant installeert app-versie <code>v${escapeHtml(
           this._tvExpected
@@ -3908,12 +3926,14 @@ class NlAlertPanel extends HTMLElement {
       : "Home Assistant installeert de app van de GitHub-release via ADB.";
     const add = `
       <div class="tv-add">
+        ${kindSelect}
         <input class="ip" type="text" id="tv_ip" placeholder="IP-adres, bijv. 192.168.0.106">
         <input class="nm" type="text" id="tv_name" placeholder="Naam (optioneel)">
         ${areaSelect}
+        ${cecSelect}
         <button class="tv-primary" id="tv_add">Toevoegen &amp; installeren</button>
       </div>
-      <p class="tv-note">${expected}</p>`;
+      <p class="tv-note" id="tv-note">${expected}</p>`;
 
     return (
       help +
@@ -3937,17 +3957,34 @@ class NlAlertPanel extends HTMLElement {
     return this._tvs.map((tv) => this._tvCard(tv)).join("");
   }
 
+  /** Friendly name of a CEC switch entity, falling back to the entity id. */
+  _tvCecLabel(entityId) {
+    const st =
+      this._hass && this._hass.states ? this._hass.states[entityId] : null;
+    return (st && st.attributes && st.attributes.friendly_name) || entityId;
+  }
+
   _tvCard(tv) {
     const host = tv.host;
     const busy = this._tvBusy[host];
+    const cecOnly = tv.kind === "cec";
     const glyph =
       `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" ` +
       `stroke="currentColor" stroke-width="2" stroke-linecap="round" ` +
       `stroke-linejoin="round"><rect x="2" y="5" width="20" height="13" rx="2"/>` +
       `<path d="M8 21h8"/></svg>`;
-    const parts = [host];
-    if (tv.area) parts.push(tv.area);
-    parts.push(tv.app_version ? `app v${tv.app_version}` : "nog niet gekoppeld");
+
+    const parts = [];
+    if (cecOnly) {
+      parts.push("oudere tv (CEC)");
+      if (tv.area) parts.push(tv.area);
+      parts.push(`via ${this._tvCecLabel(tv.cec_switch)}`);
+    } else {
+      parts.push(host);
+      if (tv.area) parts.push(tv.area);
+      parts.push(tv.app_version ? `app v${tv.app_version}` : "nog niet gekoppeld");
+      if (tv.cec_switch) parts.push(`+ CEC: ${this._tvCecLabel(tv.cec_switch)}`);
+    }
     const sub = parts.join(" · ");
 
     let badge;
@@ -3955,6 +3992,11 @@ class NlAlertPanel extends HTMLElement {
     if (busy) {
       badge = `<span class="tv-badge busy">${escapeHtml(busy)}…</span>`;
       acts = "";
+    } else if (cecOnly) {
+      badge = `<span class="tv-badge ok">CEC</span>`;
+      acts =
+        `<button data-tv-test="${escapeHtml(host)}">Test</button>` +
+        `<button class="danger" data-tv-remove="${escapeHtml(host)}">Verwijderen</button>`;
     } else if (tv.update_available) {
       badge = `<span class="tv-badge upd">Update → v${escapeHtml(
         tv.expected_version || this._tvExpected
@@ -3990,6 +4032,44 @@ class NlAlertPanel extends HTMLElement {
       .map((a) => a && a.name)
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b, "nl"));
+  }
+
+  /** Every switch.* entity, for the CEC-switch picker. */
+  _tvSwitchList() {
+    const states = (this._hass && this._hass.states) || {};
+    return Object.keys(states)
+      .filter((id) => id.startsWith("switch."))
+      .map((id) => {
+        const st = states[id];
+        const name =
+          (st && st.attributes && st.attributes.friendly_name) || id;
+        return { id, name };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "nl"));
+  }
+
+  /** Reflect the chosen TV kind: an older CEC-only set needs no IP and no app. */
+  _tvApplyKind() {
+    const root = this.shadowRoot;
+    const kind = root.getElementById("tv_kind")?.value || "android";
+    const cecOnly = kind === "cec";
+    const ip = root.getElementById("tv_ip");
+    if (ip) ip.style.display = cecOnly ? "none" : "";
+    const help = root.querySelector(".tv-help");
+    if (help) help.style.display = cecOnly ? "none" : "";
+    const btn = root.getElementById("tv_add");
+    if (btn) btn.textContent = cecOnly ? "Toevoegen" : "Toevoegen & installeren";
+    const note = root.getElementById("tv-note");
+    if (note) {
+      note.innerHTML = cecOnly
+        ? "Voor een oudere tv zonder app: kies de CEC-schakelaar van de HDMI-CEC-module. " +
+          "Bij een melding zet NL-Alert de tv via die schakelaar aan."
+        : this._tvExpected
+        ? `Home Assistant installeert app-versie <code>v${escapeHtml(
+            this._tvExpected
+          )}</code> van de GitHub-release via ADB. Kies optioneel een CEC-schakelaar zodat de tv ook uit stand-by aangaat.`
+        : "Home Assistant installeert de app van de GitHub-release via ADB.";
+    }
   }
 
   _tvBindList(list) {
@@ -4062,11 +4142,24 @@ class NlAlertPanel extends HTMLElement {
 
   async _tvAdd() {
     const root = this.shadowRoot;
+    const kind = root.getElementById("tv_kind")?.value || "android";
     const ip = (root.getElementById("tv_ip")?.value || "").trim();
     const name = (root.getElementById("tv_name")?.value || "").trim();
     const area = (root.getElementById("tv_area")?.value || "").trim();
+    const cecSwitch = (root.getElementById("tv_cec")?.value || "").trim();
+    const cecOnly = kind === "cec";
     this._tvFeedback = null;
-    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+
+    if (cecOnly) {
+      if (!cecSwitch) {
+        this._tvFeedback = {
+          kind: "error",
+          text: "Kies de CEC-schakelaar van de oudere tv.",
+        };
+        this._tvRepaint();
+        return;
+      }
+    } else if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
       this._tvFeedback = {
         kind: "error",
         text: "Vul een geldig IP-adres in, bijv. 192.168.0.106.",
@@ -4074,6 +4167,7 @@ class NlAlertPanel extends HTMLElement {
       this._tvRepaint();
       return;
     }
+
     const btn = root.getElementById("tv_add");
     const prev = btn ? btn.textContent : "";
     if (btn) {
@@ -4083,23 +4177,32 @@ class NlAlertPanel extends HTMLElement {
     try {
       const res = await this._hass.callWS({
         type: "nl_alert/tv_add",
-        host: ip,
+        host: cecOnly ? cecSwitch : ip,
         name,
         area,
         mac: "",
+        kind,
+        cec_switch: cecSwitch,
       });
-      const who = (res.tv && res.tv.name) || ip;
-      this._tvFeedback = res.paired
-        ? {
-            kind: "ok",
-            text: `${who} toegevoegd, de app is geïnstalleerd en gekoppeld.`,
-          }
-        : {
-            kind: "error",
-            text:
-              res.pair_detail ||
-              `${who} toegevoegd en de app is geïnstalleerd, maar nog niet gekoppeld.`,
-          };
+      const who = (res.tv && res.tv.name) || (cecOnly ? cecSwitch : ip);
+      if (cecOnly) {
+        this._tvFeedback = {
+          kind: "ok",
+          text: `${who} toegevoegd. Bij een melding gaat de tv aan via CEC.`,
+        };
+      } else {
+        this._tvFeedback = res.paired
+          ? {
+              kind: "ok",
+              text: `${who} toegevoegd, de app is geïnstalleerd en gekoppeld.`,
+            }
+          : {
+              kind: "error",
+              text:
+                res.pair_detail ||
+                `${who} toegevoegd en de app is geïnstalleerd, maar nog niet gekoppeld.`,
+            };
+      }
       ["tv_ip", "tv_name"].forEach((id) => {
         const node = root.getElementById(id);
         if (node) node.value = "";

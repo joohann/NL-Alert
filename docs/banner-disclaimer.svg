@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="266" viewBox="0 0 680 220" role="img" aria-label="NL-Alert voor Home Assistant. Onofficieel hulpmiddel, vertrouw hier nooit alleen op.">
+  <title>NL-Alert voor Home Assistant — disclaimer</title>
+  <rect x="0" y="0" width="680" height="220" rx="14" fill="#111111"/>
+  <rect x="0" y="0" width="8" height="220" rx="4" fill="#ffe500"/>
+  <polygon points="100,60 146,156 54,156" fill="#ffe500"/>
+  <rect x="96" y="88" width="8" height="38" rx="4" fill="#111111"/>
+  <circle cx="100" cy="140" r="5" fill="#111111"/>
+  <text x="182" y="56" fill="#ffe500" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" letter-spacing="2.5">NL-ALERT  VOOR  HOME ASSISTANT</text>
+  <text x="182" y="94" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700">Onofficieel hulpmiddel.</text>
+  <text x="182" y="126" fill="#ffe500" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700">Vertrouw hier nooit alleen op.</text>
+  <text x="182" y="158" fill="#b3b3b3" font-family="Arial, Helvetica, sans-serif" font-size="12.5">Geen band met de Rijksoverheid, het ministerie van Justitie en</text>
+  <text x="182" y="177" fill="#b3b3b3" font-family="Arial, Helvetica, sans-serif" font-size="12.5">Veiligheid of NL-Alert. De gegevens van public-warning.app kunnen</text>
+  <text x="182" y="196" fill="#b3b3b3" font-family="Arial, Helvetica, sans-serif" font-size="12.5">vertragen of uitvallen. NL-Alert op je telefoon en het luchtalarm blijven leidend.</text>
+</svg>
