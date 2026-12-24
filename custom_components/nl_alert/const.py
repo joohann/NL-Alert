@@ -29,6 +29,10 @@ Changelog:
                       keyed by their switch entity, with no ADB at all. A ready
                       ESPHome firmware for the HDMI-CEC ESP ships in the repo
                       under esphome/nl-alert-cec.yaml.
+  0.34.1:             Manifest: loosen the adb-shell requirement from ==0.4.4 to
+                      >=0.4.4 so hassfest stops failing (Home Assistant itself
+                      depends on adb-shell, and hassfest rejects pinning a
+                      package core also ships).
 """
 from __future__ import annotations
 

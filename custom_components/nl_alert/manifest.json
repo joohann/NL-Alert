@@ -20,7 +20,7 @@
         "nl_alert"
     ],
     "requirements": [
-        "adb-shell[async]==0.4.4"
+        "adb-shell[async]>=0.4.4"
     ],
-    "version": "0.34.0"
+    "version": "0.34.1"
 }
