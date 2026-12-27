@@ -62,14 +62,46 @@
     '<div class="spacer"></div>' +
     '<div class="item"><span class="ic">⚙</span>' + (wide ? "Instellingen" : "") + "</div>";
 
-  const TVS = [
-    { host: "192.168.0.106", name: "Tv in woonkamer", area: "Woonkamer",
-      mac: "C4:98:5C:26:23:31", app_version: "0.1.0", added_at: "",
-      expected_version: "0.1.0", update_available: false },
-    { host: "192.168.0.134", name: "Slaapkamer", area: "Slaapkamer",
-      mac: "", app_version: "0.0.9", added_at: "",
-      expected_version: "0.1.0", update_available: true },
+  const TV = { name: "", area: "", mac: "", added_at: "", kind: "android", cec_switch: "",
+    app_version: "0.3.0", expected_version: "0.3.0", update_available: false };
+  // ?tvs=none starts empty; the default list shows every state a TV can have.
+  let TVS = params.get("tvs") === "none" ? [] : [
+    { ...TV, host: "192.168.1.50", name: "192.168.1.50", area: "Woonkamer", cec_switch: "switch.hdmi_cec_woonkamer" },
+    { ...TV, host: "192.168.1.51", name: "Slaapkamer", app_version: "0.2.0", update_available: true },
+    { ...TV, host: "switch.tv_zolder", name: "Zolder", kind: "cec", cec_switch: "switch.tv_zolder", app_version: "" },
   ];
+  // ?fail=connect (or download, install, pair) makes adding stop at that step.
+  const FAIL = params.get("fail");
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  let progress = "";
+  const TV_CALLS = {
+    "nl_alert/tv_list": () => ({ expected_version: "0.3.0", tvs: TVS }),
+    "nl_alert/tv_progress": () => ({ step: progress }),
+    async "nl_alert/tv_add"(m) {
+      if (m.kind !== "cec") {
+        for (progress of ["download", "connect", "install", "pair"]) {
+          await wait(1500);
+          if (progress === FAIL) throw { code: "tv_error", message: "Kan de tv niet bereiken." };
+        }
+      }
+      const tv = { ...TV, ...m, name: m.name || m.host };
+      TVS = [...TVS, tv];
+      return { success: true, tv, paired: true };
+    },
+    "nl_alert/tv_edit"(m) {
+      TVS = TVS.map((t) => t.host === m.host
+        ? { ...t, host: m.new_host || t.host, name: m.name || m.new_host || t.host, area: m.area, cec_switch: m.cec_switch } : t);
+      return { success: true };
+    },
+    async "nl_alert/tv_test"(m) { window.lastTest = m; await wait(800); return { success: true, shown: true }; },
+    async "nl_alert/tv_update"(m) {
+      await wait(800);
+      TVS = TVS.map((t) => t.host === m.host ? { ...t, app_version: "0.3.0", update_available: false } : t);
+      return { success: true };
+    },
+    async "nl_alert/tv_pair"() { await wait(800); return { success: true }; },
+    "nl_alert/tv_remove"(m) { TVS = TVS.filter((t) => t.host !== m.host); return { success: true }; },
+  };
   const RESP = {
     "nl_alert/get_config": {
       entry_id: "harness", options: { tvs: TVS, welcome_seen: true }, validation: [],
@@ -79,26 +111,42 @@
       polling_choices: [1, 2, 3, 4, 5], map_defaults: { tile_url: "", attribution: "" },
       holiday_entity: "", next_siren_test: new Date().toISOString(),
     },
-    "nl_alert/tv_list": { expected_version: "0.1.0", tvs: TVS },
     "nl_alert/get_alerts": { active: [], local: [], fetched_at: null, monitored: {} },
     "nl_alert/get_history": { entries: [] },
   };
   const hass = {
     language: "nl",
-    themes: { darkMode: true },
+    themes: { darkMode: params.get("theme") !== "light" },
     config: { latitude: 52.09, longitude: 5.12 },
     areas: {
       a1: { area_id: "a1", name: "Woonkamer" },
       a2: { area_id: "a2", name: "Slaapkamer" },
       a3: { area_id: "a3", name: "Keuken" },
     },
-    callWS(msg) {
+    states: Object.fromEntries([
+      ["switch.hdmi_cec_woonkamer", "HDMI-CEC woonkamer"], ["switch.tv_zolder", "Tv zolder"],
+      ["switch.hdmi_cec_keuken", "HDMI-CEC keuken"], ["switch.lamp_gang", "Lamp gang"],
+    ].map(([id, name]) => [id, { state: "off", attributes: { friendly_name: name } }])),
+    async callWS(msg) {
+      if (TV_CALLS[msg.type]) return JSON.parse(JSON.stringify(await TV_CALLS[msg.type](msg)));
       if (Object.prototype.hasOwnProperty.call(RESP, msg.type)) {
         return Promise.resolve(JSON.parse(JSON.stringify(RESP[msg.type])));
       }
       return Promise.reject(new Error(`harness: no stub for ${msg.type}`));
     },
   };
+
+  // ?theme=light drops the dark stand-in variables, so the fallbacks show.
+  if (params.get("theme") === "light") {
+    const root = document.documentElement.style;
+    for (const [k, v] of Object.entries({
+      "--primary-text-color": "#212121", "--secondary-text-color": "#5f6368",
+      "--primary-background-color": "#fafafa", "--secondary-background-color": "#f0f0f0",
+      "--card-background-color": "#fff", "--divider-color": "rgba(0,0,0,.12)",
+    })) root.setProperty(k, v);
+    root.colorScheme = "light";
+    document.body.style.background = "#fafafa";
+  }
 
   const mod = await import("../frontend/nl-alert-panel.js");
   const panel = document.getElementById("panel");

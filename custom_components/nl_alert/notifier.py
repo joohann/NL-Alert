@@ -1500,7 +1500,9 @@ async def _async_launch_tvs(
             ]
 
     async def _one(stored) -> list[dict[str, str]]:
-        label = stored.name or stored.host
+        # Without a chosen name the address is stored; the room says more.
+        own_name = stored.name if stored.name != stored.host else ""
+        label = own_name or stored.area or stored.host
         steps: list[dict[str, str]] = []
         if stored.cec_switch:
             try:

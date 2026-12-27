@@ -134,7 +134,6 @@ stub(
 ).__path__ = []
 
 
-
 class _FakeView:
     """HomeAssistantView's two reply helpers, returning what they were given."""
 
@@ -743,8 +742,8 @@ check(
 check("empty pm path means not installed", tv_adb.is_app_installed(""), False)
 check(
     "a MAC is normalised to upper-case colon form, whatever the separators",
-    tv_adb.normalise_mac("c4-98-5c:26.23 31"),
-    "C4:98:5C:26:23:31",
+    tv_adb.normalise_mac("aa-bb-cc:00.11 22"),
+    "AA:BB:CC:00:11:22",
 )
 
 
@@ -758,12 +757,12 @@ def _raises_value_error(fn, *args) -> bool:
 
 check(
     "a too-short MAC is rejected",
-    _raises_value_error(tv_adb.normalise_mac, "c4:98:5c"),
+    _raises_value_error(tv_adb.normalise_mac, "aa:bb:cc"),
     True,
 )
 
-_packet = tv_adb.build_magic_packet("c4:98:5c:26:23:31")
-_target = bytes.fromhex("c4985c262331")
+_packet = tv_adb.build_magic_packet("aa:bb:cc:00:11:22")
+_target = bytes.fromhex("aabbcc001122")
 check("the magic packet is 102 bytes", len(_packet), 102)
 check("it opens with six 0xff bytes", _packet[:6], b"\xff" * 6)
 check("it repeats the target MAC sixteen times", _packet[6:], _target * 16)
@@ -779,9 +778,9 @@ check(
 tv_store = load("tv_store")
 
 _tv = tv_store.StoredTv.from_dict(
-    {"host": " 192.168.0.106 ", "name": "Tv in woonkamer", "mac": "C4:98:5C:26:23:31"}
+    {"host": " 192.168.1.50 ", "name": "Tv in woonkamer", "mac": "AA:BB:CC:00:11:22"}
 )
-check("host is trimmed on load", _tv.host, "192.168.0.106")
+check("host is trimmed on load", _tv.host, "192.168.1.50")
 check("a blank field defaults to empty, not None", _tv.app_version, "")
 check(
     "to_dict/from_dict round-trips",
@@ -789,23 +788,23 @@ check(
     _tv,
 )
 
-_a = tv_store.StoredTv(host="192.168.0.134", name="Slaapkamer")
-_b = tv_store.StoredTv(host="192.168.0.106", name="Woonkamer")
+_a = tv_store.StoredTv(host="192.168.1.51", name="Slaapkamer")
+_b = tv_store.StoredTv(host="192.168.1.50", name="Woonkamer")
 _list = tv_store.upsert_tv(tv_store.upsert_tv([], _a), _b)
-check("upsert appends new TVs in order", [t.host for t in _list], ["192.168.0.134", "192.168.0.106"])
+check("upsert appends new TVs in order", [t.host for t in _list], ["192.168.1.51", "192.168.1.50"])
 
-_updated = tv_store.upsert_tv(_list, tv_store.StoredTv(host="192.168.0.134", name="Bed", app_version="0.1.0"))
+_updated = tv_store.upsert_tv(_list, tv_store.StoredTv(host="192.168.1.51", name="Bed", app_version="0.1.0"))
 check(
     "re-adding a host updates in place and keeps its position",
     [(t.host, t.name) for t in _updated],
-    [("192.168.0.134", "Bed"), ("192.168.0.106", "Woonkamer")],
+    [("192.168.1.51", "Bed"), ("192.168.1.50", "Woonkamer")],
 )
-check("find_tv locates by host", tv_store.find_tv(_updated, "192.168.0.106").name, "Woonkamer")
+check("find_tv locates by host", tv_store.find_tv(_updated, "192.168.1.50").name, "Woonkamer")
 check("find_tv misses return None", tv_store.find_tv(_updated, "10.0.0.1"), None)
 check(
     "remove_tv drops only the named host",
-    [t.host for t in tv_store.remove_tv(_updated, "192.168.0.134")],
-    ["192.168.0.106"],
+    [t.host for t in tv_store.remove_tv(_updated, "192.168.1.51")],
+    ["192.168.1.50"],
 )
 check(
     "load_tvs reads the options key and ignores junk entries",
@@ -931,7 +930,7 @@ class _FakeTvAdb:
 
     provision_should_fail = False
 
-    def __init__(self, host, *, signer=None):
+    def __init__(self, host, *, signer=None, auth_timeout_s=None):
         self.host = host
         self.provisioned = None
 
@@ -939,7 +938,7 @@ class _FakeTvAdb:
         return None
 
     async def read_mac(self):
-        return "c4:98:5c:26:23:31"
+        return "aa:bb:cc:00:11:22"
 
     async def install_apk(self, path):
         return None
@@ -1117,7 +1116,7 @@ finally:
 
 # An Android TV with a cec_switch turns the switch on *and* launches the app.
 _android_cec = tv_store.StoredTv(
-    host="192.168.0.134", name="Slaapkamer", app_version="0.2.0",
+    host="192.168.1.51", name="Slaapkamer", app_version="0.2.0",
     kind="android", cec_switch="switch.tv_woonkamer",
 )
 _orig_ac = {
@@ -1142,7 +1141,7 @@ tv_ws.tv_adb.TvAdb = _PresentAlertTvAdb
 try:
     hass_ac = _FakeHass()
     conn_ac = _FakeConn()
-    _run(tv_ws.ws_tv_test(hass_ac, conn_ac, {"id": 6, "host": "192.168.0.134"}))
+    _run(tv_ws.ws_tv_test(hass_ac, conn_ac, {"id": 6, "host": "192.168.1.51"}))
     check("android+cec tv_test succeeds", conn_ac.error, None)
     check("android+cec tv_test turns the CEC switch on",
           hass_ac.services.calls,
@@ -1156,15 +1155,6 @@ finally:
     tv_ws.tv_adb.TvAdb = _orig_tvadb
 
 
-
-# ── Result ────────────────────────────────────────────────────────────────────
-
-print()
-if failures:
-    print(f"{len(failures)} FAILED, {passed} passed\n")
-    for failure in failures:
-        print(failure)
-    sys.exit(1)
 # ── The alert the TV shows, and the silent test (0.35.0) ─────────────────────
 tv_alert = sys.modules["nl_alert_under_test.tv_alert"]
 tv_view = sys.modules["nl_alert_under_test.tv_view"]
@@ -1239,6 +1229,62 @@ _vh.data[_const.DOMAIN] = {"entry": _FakeCoordinator([])}
 tv_view.tv_tests(_vh).finish(_t)
 check("a finished test shows nothing any more",
       _view_get(_vh, test=_t.test_id), (200, {"alert": None}))
+
+
+# Changing a TV: a new address keeps the record, its place and its app version.
+_edit_tvs = [
+    tv_store.StoredTv(host="10.0.0.1", name="A", app_version="0.3.0", mac="m"),
+    tv_store.StoredTv(host="10.0.0.2", name="B"),
+    tv_store.StoredTv(host="switch.old", name="C", kind="cec", cec_switch="switch.old"),
+]
+
+
+def _edit(**msg):
+    saved = (tv_ws._first_entry, tv_ws._stored, tv_ws._save)
+    written = []
+    tv_ws._first_entry = lambda hass: _entry
+    tv_ws._stored = lambda entry: list(_edit_tvs)
+    tv_ws._save = lambda hass, entry, tvs: written.extend(tvs)
+    try:
+        conn = _FakeConn()
+        _run(tv_ws.ws_tv_edit(_FakeHass(), conn, {"id": 1, **msg}))
+        return conn, written
+    finally:
+        tv_ws._first_entry, tv_ws._stored, tv_ws._save = saved
+
+
+_c, _w = _edit(host="10.0.0.1", new_host="10.0.0.9", name="Zolder", area="Zolder")
+check("a TV keeps its place, app and MAC at a new address",
+      (_w[0].host, _w[0].name, _w[0].app_version, _w[0].mac, len(_w)),
+      ("10.0.0.9", "Zolder", "0.3.0", "m", 3))
+_c, _w = _edit(host="10.0.0.1", new_host="10.0.0.2")
+check("a TV cannot take another TV's address", (bool(_c.error), _w), (True, []))
+_c, _w = _edit(host="switch.old", cec_switch="switch.tv_woonkamer", name="C")
+check("an older TV follows its new switch",
+      (_w[2].host, _w[2].cec_switch), ("switch.tv_woonkamer", "switch.tv_woonkamer"))
+_c, _w = _edit(host="switch.old", cec_switch="")
+check("an older TV cannot lose its switch", (bool(_c.error), _w), (True, []))
+_c, _w = _edit(host="10.0.0.1", cec_switch="switch.ghost")
+check("a new switch must exist", (bool(_c.error), _w), (True, []))
+_c, _w = _edit(host="10.0.0.7")
+check("an unknown TV cannot be changed", _c.error and _c.error[0], "not_found")
+
+# The steps the panel shows while adding.
+_steps = []
+_saved_tv = tv_ws.tv_adb.TvAdb
+tv_ws.tv_adb.TvAdb = _FakeTvAdb
+try:
+    _run(tv_ws._install_and_probe(
+        _FakeHass(), "1.2.3.4", None, "/x/app.apk", read_mac=False,
+        provision_text="{}", auth_timeout_s=45, on_step=_steps.append))
+finally:
+    tv_ws.tv_adb.TvAdb = _saved_tv
+check("adding reports its steps in order", _steps, ["connect", "install", "pair"])
+_ph = _FakeHass()
+tv_ws._progress(_ph)["1.2.3.4"] = "install"
+_c = _FakeConn()
+_run(tv_ws.ws_tv_progress(_ph, _c, {"id": 1, "host": "1.2.3.4"}))
+check("the panel can ask for the step", _c.result, {"step": "install"})
 
 
 # The launch command itself.
@@ -1330,4 +1376,12 @@ if os.path.isfile(_app_config):  # absent in an installed copy
           True)
 
 
+# ── Result ────────────────────────────────────────────────────────────────────
+
+print()
+if failures:
+    print(f"{len(failures)} FAILED, {passed} passed\n")
+    for failure in failures:
+        print(failure)
+    sys.exit(1)
 print(f"all {passed} checks passed")

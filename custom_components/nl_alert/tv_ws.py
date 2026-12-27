@@ -12,6 +12,8 @@ calls run in the loop.
 Commands (all admin-only except tv_list):
   nl_alert/tv_list    → stored TVs + whether each is behind the pinned version
   nl_alert/tv_add     → download APK, install on the TV, auto-pair, remember it
+  nl_alert/tv_progress → how far a running tv_add is
+  nl_alert/tv_edit    → change address, name, room or CEC switch
   nl_alert/tv_update  → reinstall the pinned APK, refresh the stored version
   nl_alert/tv_remove  → forget a TV (does not uninstall the app)
   nl_alert/tv_test    → wake the TV and show a test alert, with or without sound
@@ -27,6 +29,8 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
+from dataclasses import replace
 from typing import NamedTuple
 
 import voluptuous as vol
@@ -40,10 +44,15 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_TVS,
     DOMAIN,
+    TV_ADD_AUTH_TIMEOUT,
     TV_APP_VERSION,
     TV_KIND_ANDROID,
     TV_KIND_CEC,
     TV_OAUTH_CLIENT_ID,
+    TV_STEP_CONNECT,
+    TV_STEP_DOWNLOAD,
+    TV_STEP_INSTALL,
+    TV_STEP_PAIR,
     TV_TEST_FETCH_TIMEOUT,
 )
 from . import tv_adb, tv_apk, tv_store
@@ -63,6 +72,11 @@ def cache_dir(hass: HomeAssistant) -> str:
 def adbkey_path(hass: HomeAssistant) -> str:
     """Path to this HA's ADB key pair (generated once, reused for every TV)."""
     return hass.config.path(DOMAIN, "adbkey")
+
+
+def _progress(hass: HomeAssistant) -> dict[str, str]:
+    """The step each running ``tv_add`` is at, keyed by host."""
+    return hass.data.setdefault(f"{DOMAIN}_tv_progress", {})
 
 
 def _first_entry(hass: HomeAssistant) -> ConfigEntry | None:
@@ -182,6 +196,8 @@ async def _install_and_probe(
     *,
     read_mac: bool,
     provision_text: str | None = None,
+    auth_timeout_s: float | None = None,
+    on_step: Callable[[str], None] = lambda step: None,
 ) -> InstallResult:
     """Connect, optionally read the MAC, install the APK, optionally pair.
 
@@ -194,7 +210,9 @@ async def _install_and_probe(
     on-screen debugging prompt, or :class:`tv_adb.TvAdbError` on any other ADB
     failure during connect/install. Always closes the connection.
     """
-    tv = tv_adb.TvAdb(host, signer=signer)
+    extra = {} if auth_timeout_s is None else {"auth_timeout_s": auth_timeout_s}
+    tv = tv_adb.TvAdb(host, signer=signer, **extra)
+    on_step(TV_STEP_CONNECT)
     await tv.connect()
     try:
         mac = None
@@ -203,10 +221,12 @@ async def _install_and_probe(
                 mac = await tv.read_mac()
             except tv_adb.TvAdbError:
                 mac = None
+        on_step(TV_STEP_INSTALL)
         await tv.install_apk(apk_path)
         version = await tv.app_version()
         pair_result: bool | str | None = None
         if provision_text is not None:
+            on_step(TV_STEP_PAIR)
             try:
                 await tv.provision_file(provision_text)
                 pair_result = True
@@ -325,6 +345,9 @@ async def ws_tv_add(hass: HomeAssistant, connection, msg) -> None:
         )
         return
 
+    # Left in place when adding fails, so the panel can point at the step.
+    progress = _progress(hass)
+    progress[host] = TV_STEP_DOWNLOAD
     try:
         apk_path = await hass.async_add_executor_job(
             tv_apk.ensure_apk, cache_dir(hass)
@@ -338,6 +361,8 @@ async def ws_tv_add(hass: HomeAssistant, connection, msg) -> None:
             apk_path,
             read_mac=not given_mac,
             provision_text=provision_text,
+            auth_timeout_s=TV_ADD_AUTH_TIMEOUT,
+            on_step=lambda step: progress.update({host: step}),
         )
         mac, version, pair_result = res.mac, res.version, res.pair_result
     except (tv_adb.TvAdbError, tv_apk.TvApkError) as err:
@@ -368,6 +393,8 @@ async def ws_tv_add(hass: HomeAssistant, connection, msg) -> None:
     )
     _save(hass, entry, tv_store.upsert_tv(_stored(entry), tv))
 
+    progress.pop(host, None)
+
     paired = pair_result is True
     result = {"success": True, "tv": _tv_payload(tv), "paired": paired}
     if not paired:
@@ -384,6 +411,85 @@ async def ws_tv_add(hass: HomeAssistant, connection, msg) -> None:
                 f"{pair_result}. Koppel op de tv via de QR-code."
             )
     connection.send_result(msg["id"], result)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "nl_alert/tv_progress",
+        vol.Required("host"): vol.All(str, vol.Length(min=3, max=64)),
+    }
+)
+@websocket_api.async_response
+async def ws_tv_progress(hass: HomeAssistant, connection, msg) -> None:
+    """Tell which step adding this TV is at; empty when nothing is running."""
+    connection.send_result(
+        msg["id"], {"step": _progress(hass).get(msg["host"].strip(), "")}
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "nl_alert/tv_edit",
+        vol.Required("host"): vol.All(str, vol.Length(min=3, max=64)),
+        vol.Optional("new_host", default=""): vol.All(str, vol.Length(max=64)),
+        vol.Optional("name", default=""): str,
+        vol.Optional("area", default=""): str,
+        vol.Optional("cec_switch", default=""): str,
+    }
+)
+@websocket_api.async_response
+async def ws_tv_edit(hass: HomeAssistant, connection, msg) -> None:
+    """Change a known TV without installing or pairing again."""
+    entry = _first_entry(hass)
+    if entry is None:
+        connection.send_error(msg["id"], "not_found", "NL-Alert is niet ingesteld")
+        return
+    tvs = _stored(entry)
+    existing = tv_store.find_tv(tvs, msg["host"])
+    if existing is None:
+        connection.send_error(msg["id"], "not_found", "Deze tv is niet bekend")
+        return
+
+    cec_switch = (msg.get("cec_switch") or "").strip()
+    if existing.is_cec_only and not cec_switch:
+        connection.send_error(
+            msg["id"], "tv_error", "Kies een CEC-schakelaar voor deze oudere tv."
+        )
+        return
+    # A switch that is unavailable right now may stay; a new one must exist.
+    if (
+        cec_switch
+        and cec_switch != existing.cec_switch
+        and hass.states.get(cec_switch) is None
+    ):
+        connection.send_error(
+            msg["id"], "tv_error", f"De schakelaar {cec_switch} bestaat niet."
+        )
+        return
+
+    # A CEC-only TV is keyed by its switch, so its "address" follows that.
+    host = (
+        cec_switch
+        if existing.is_cec_only
+        else (msg.get("new_host") or "").strip() or existing.host
+    )
+    if host != existing.host and tv_store.find_tv(tvs, host) is not None:
+        connection.send_error(
+            msg["id"], "tv_error", "Er staat al een tv met dit adres in de lijst."
+        )
+        return
+
+    tv = replace(
+        existing,
+        host=host,
+        name=(msg.get("name") or "").strip() or host,
+        area=(msg.get("area") or "").strip(),
+        cec_switch=cec_switch,
+    )
+    _save(hass, entry, tv_store.replace_tv(tvs, existing.host, tv))
+    connection.send_result(msg["id"], {"success": True, "tv": _tv_payload(tv)})
 
 
 @websocket_api.require_admin
@@ -430,8 +536,6 @@ async def ws_tv_update(hass: HomeAssistant, connection, msg) -> None:
         _LOGGER.exception("NL-Alert: unexpected error updating TV %s", host)
         _send_unexpected(connection, msg["id"], err)
         return
-
-    from dataclasses import replace  # noqa: PLC0415
 
     updated = replace(existing, app_version=version or existing.app_version)
     _save(hass, entry, tv_store.upsert_tv(_stored(entry), updated))
@@ -595,6 +699,8 @@ def register(hass: HomeAssistant) -> None:
     """Register the TV websocket commands."""
     websocket_api.async_register_command(hass, ws_tv_list)
     websocket_api.async_register_command(hass, ws_tv_add)
+    websocket_api.async_register_command(hass, ws_tv_progress)
+    websocket_api.async_register_command(hass, ws_tv_edit)
     websocket_api.async_register_command(hass, ws_tv_update)
     websocket_api.async_register_command(hass, ws_tv_remove)
     websocket_api.async_register_command(hass, ws_tv_test)

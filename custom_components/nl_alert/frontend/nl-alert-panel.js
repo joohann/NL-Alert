@@ -71,6 +71,140 @@ const STATUS_ICON = { ok: "✔", warning: "⚠", skipped: "–", error: "✖" };
 // Shown once per installation, and reachable afterwards under "Over" in the
 // settings. The disclaimer is the point: someone who installs this could
 // reasonably assume it is an official channel, and it is not.
+/** Every line of text in the TVs tab and its dialogs. */
+const TV_TEXT = {
+  lead: "Bij een melding gaan deze tv's aan en verschijnt de waarschuwing in beeld.",
+  add: "Tv toevoegen",
+  loading: "Tv's laden…",
+  empty: "Nog geen tv's. Voeg er een toe om meldingen in beeld te krijgen.",
+  loadFailed: "De tv's konden niet worden geladen:",
+  unnamed: "Tv",
+  test: "Testen",
+  update: "Bijwerken",
+  more: "Meer opties voor",
+  edit: "Wijzigen",
+  pair: "Opnieuw koppelen",
+  remove: "Verwijderen",
+  removeConfirm: "uit de lijst verwijderen? De app blijft op de tv staan.",
+  close: "Sluiten",
+  cancel: "Annuleren",
+  back: "Terug",
+  save: "Opslaan",
+  later: "Later",
+  testNow: "Nu testen",
+  retry: "Opnieuw proberen",
+  step: (n, total) => `Stap ${n} van ${total}`,
+  status: {
+    ready: "Klaar voor meldingen",
+    cecReady: "Gaat aan bij een melding",
+    update: (v) => `Update naar ${v} beschikbaar`,
+    noApp: "De app is nog niet geïnstalleerd",
+    cecMissing: "De HDMI-CEC-schakelaar bestaat niet meer",
+  },
+  detail: {
+    android: "Android TV",
+    androidCec: "Android TV, gaat ook aan via HDMI-CEC",
+    cec: "Toont de melding niet zelf",
+  },
+  busy: { test: "Testen…", pair: "Koppelen…", update: "Bijwerken…", remove: "Verwijderen…" },
+  done: {
+    shown: "De testmelding staat 30 seconden op de tv.",
+    opened: "De app is geopend. Werk de app bij om ook een testmelding te zien.",
+    on: "De tv is aangezet.",
+    pair: "De tv is opnieuw gekoppeld.",
+    update: "De app is bijgewerkt.",
+    edit: "De wijzigingen zijn opgeslagen.",
+  },
+  testTitle: (name) => `Test op ${name}`,
+  testLead:
+    "De tv gaat aan en toont 30 seconden een voorbeeldmelding. " +
+    "Er gaat niets naar je speakers of telefoons.",
+  testLoud: ["Met geluid", "Zoals bij een echte melding"],
+  testSilent: ["Zonder geluid", "Alleen het beeld"],
+  kindTitle: "Wat voor tv is het?",
+  kindAndroid: ["Android TV of Google TV", "Toont de melding met tekst en kaart"],
+  kindCec: ["Andere of oudere tv", "Gaat alleen aan, met een HDMI-CEC-module"],
+  prepareTitle: "Maak de tv klaar",
+  prepareLead: "Dit doe je één keer, met de afstandsbediening.",
+  prepare: [
+    [
+      "Zet ontwikkelaarsopties aan",
+      "Ga naar Instellingen › Apparaatvoorkeuren › Over en druk 7 keer op Build.",
+    ],
+    [
+      "Zet foutopsporing aan",
+      "Zet bij Ontwikkelaarsopties USB-foutopsporing en Netwerk-foutopsporing aan.",
+    ],
+    [
+      "Laat de tv wekken via het netwerk",
+      "Zet Netwerkstandby aan, dan werkt het ook vanuit stand-by.",
+    ],
+  ],
+  prepareNext: "De tv is klaar",
+  whichTitle: "Welke tv is het?",
+  switchTitle: "Kies de schakelaar",
+  editTitle: (name) => `${name} wijzigen`,
+  ip: "IP-adres van de tv",
+  ipHint:
+    "Staat op de tv bij Instellingen › Netwerk. Geef de tv in je router een " +
+    "vast adres, anders raakt NL-Alert hem kwijt.",
+  ipError: "Vul het IP-adres in, bijvoorbeeld 192.168.1.50.",
+  ipKnown: "Deze tv staat al in de lijst.",
+  area: "Ruimte",
+  areaNone: "Geen ruimte",
+  name: "Naam",
+  nameOptional: "Naam (niet verplicht)",
+  nameHint: "Leeg laten? Dan heet de tv naar de ruimte.",
+  cec: "Schakelaar van de HDMI-CEC-module",
+  cecOptional: "HDMI-CEC-schakelaar (niet verplicht)",
+  cecHint: "Extra zekerheid: zet de tv ook aan als hij niet op het netwerk reageert.",
+  cecNone: "Geen",
+  cecPick: "Kies een schakelaar",
+  cecLikely: "Lijkt op een tv",
+  cecOther: "Andere schakelaars",
+  cecError: "Kies de schakelaar van deze tv.",
+  install: "Installeren",
+  addCec: "Toevoegen",
+  installTitle: "De app wordt geïnstalleerd",
+  installFailed: "Dat is niet gelukt",
+  installWait: "Dit duurt meestal een minuut. Je mag dit venster sluiten.",
+  allowTitle: "Kijk nu op de tv",
+  allowText: "Vraagt de tv om toestemming? Kies Altijd toestaan en druk op OK.",
+  steps: {
+    download: "App ophalen",
+    connect: "Verbinden en toestemming op de tv",
+    install: "App installeren",
+    pair: "Koppelen met Home Assistant",
+  },
+  doneTitle: (name) => `${name} is toegevoegd`,
+  doneAndroid:
+    "Vraagt de tv om een bevestiging, druk dan één keer op Ik begrijp het. " +
+    "Test daarna of de melding in beeld komt.",
+  doneCec: "Test meteen of de tv aangaat.",
+};
+
+/** The order in which Home Assistant adds a TV (TV_STEP_... in const.py). */
+const TV_STEPS = ["download", "connect", "install", "pair"];
+
+const TV_ICON = {
+  tv: '<rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/>',
+  plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
+  sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9v6h4l5 4V5L8 9zM17 10l4 4M21 10l-4 4"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  wait: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>',
+  busy: '<path d="M12 4a8 8 0 1 0 8 8"/>',
+  error: '<path d="M7 7l10 10M17 7L7 17"/>',
+  dots:
+    '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/>' +
+    '<circle cx="19" cy="12" r="1"/>',
+};
+
+const tvIcon = (name, size = 20) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" ` +
+  `stroke="currentColor" stroke-width="2" stroke-linecap="round" ` +
+  `stroke-linejoin="round" aria-hidden="true">${TV_ICON[name]}</svg>`;
+
 /**
  * Contextual help behind the "?" buttons in the settings dialog. Kept as
  * data rather than markup so a topic is one object, not a block of HTML
@@ -1044,46 +1178,61 @@ const STYLE = `
   .results .warning { color: #fb8c00; }
   .results .skipped { color: var(--secondary-text-color, #727272); }
 
-  /* Tv's section: developer help, an add form, and one row per paired TV. */
-  .tv-help { background: var(--nl-surface, rgba(127,127,127,.06));
-    border: 1px solid var(--nl-border, rgba(127,127,127,.2)); border-radius: 12px;
-    padding: 12px 16px; margin: 0 0 14px; }
-  .tv-help h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600;
-    display: flex; align-items: center; gap: 8px; }
-  .tv-help .tag { font-size: 11px; font-weight: 600; color: var(--nl-accent, #c9a800);
-    border: 1px solid var(--nl-accent, #c9a800); border-radius: 999px; padding: 0 7px; }
-  .tv-help ol { margin: 0; padding-left: 18px;
-    color: var(--secondary-text-color, #666); font-size: 13px; line-height: 1.7; }
-  .tv-help code, .tv-note code { background: var(--nl-surface-2, rgba(127,127,127,.14));
-    padding: 1px 5px; border-radius: 5px; color: var(--primary-text-color, #111); font-size: 12px; }
-  .tv-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .tv-add .ip { flex: 1 1 160px; min-width: 140px; }
-  .tv-add .nm, .tv-add .ar { flex: 0 1 150px; }
-  .tv-note { color: var(--secondary-text-color, #666); font-size: 12px; margin: 8px 0 14px; }
-  .tv-primary { background: var(--nl-accent, #ffce00); color: var(--nl-on-accent, #111);
-    border: none; font-weight: 600; }
-  .tv-feedback { font-size: 12.5px; margin: 0 0 14px; line-height: 1.5; }
-  .tv-feedback.error { color: #ef5350; }
-  .tv-feedback.ok { color: var(--success-color, #43a047); }
-  .tv-empty { color: var(--secondary-text-color, #666); font-size: 13px; padding: 8px 0; }
-  .tv-row { display: flex; align-items: center; gap: 12px;
+  /* TVs tab: a plain list. Everything else lives in the dialogs. */
+  .tv-top { display: flex; margin: 0 0 14px; }
+  .tv-list { display: grid; gap: 10px; }
+  .tv-btn { background: transparent; color: var(--primary-text-color, #111);
+    border: 1px solid var(--nl-border, rgba(127,127,127,.4)); }
+  .tv-btn:hover { background: var(--nl-surface-2, rgba(127,127,127,.14)); }
+  .tv-btn.danger { color: var(--error-color, #e53935); }
+  .tv-btn.icon { padding: 8px 10px; display: inline-flex; }
+  .tv-feedback { font-size: 14px; margin: 0 0 14px; line-height: 1.5; }
+  .tv-feedback:empty { display: none; }
+  .tv-bad { color: var(--error-color, #e53935); }
+  .tv-good { color: var(--success-color, #43a047); }
+  .tv-warn { color: #e67e00; }
+  .tv-empty { color: var(--secondary-text-color, #666); font-size: 14px; padding: 8px 0; }
+  .tv-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     background: var(--nl-surface, rgba(127,127,127,.06));
     border: 1px solid var(--nl-border, rgba(127,127,127,.2)); border-radius: 12px;
-    padding: 10px 14px; margin-bottom: 10px; flex-wrap: wrap; }
-  .tv-row .glyph { width: 38px; height: 38px; border-radius: 10px; flex: none;
-    display: flex; align-items: center; justify-content: center;
-    background: var(--nl-surface-2, rgba(127,127,127,.12)); color: var(--secondary-text-color, #666); }
-  .tv-row .meta { min-width: 0; flex: 1 1 180px; }
-  .tv-row .meta .name { font-size: 14px; font-weight: 600; color: var(--primary-text-color, #111); }
-  .tv-row .meta .sub { font-size: 12px; color: var(--secondary-text-color, #666); margin-top: 2px; }
-  .tv-row .right { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap; }
-  .tv-badge { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
-  .tv-badge.ok { background: rgba(67,160,71,.16); color: var(--success-color, #43a047); }
-  .tv-badge.upd { background: rgba(251,140,0,.18); color: #e67e00; }
-  .tv-badge.busy { background: var(--nl-surface-2, rgba(127,127,127,.14)); color: var(--secondary-text-color, #666); }
-  .tv-acts { display: flex; gap: 6px; flex-wrap: wrap; }
-  .tv-acts button { height: 30px; padding: 0 10px; font-size: 12.5px; }
-  .tv-acts .danger { color: #e53935; border-color: rgba(229,57,53,.4); }
+    padding: 14px; }
+  .tv-row .glyph { flex: none; display: flex; color: var(--secondary-text-color, #666); }
+  .tv-row .meta { min-width: 0; flex: 1 1 180px; line-height: 1.5; }
+  .tv-row .name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  .tv-row .status { font-size: 14px; }
+  .tv-row .sub { font-size: 13px; color: var(--secondary-text-color, #666); }
+  .tv-acts { display: flex; gap: 8px; margin-left: auto; }
+  .tv-menu { flex-basis: 100%; display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .dialog.tv { width: min(520px, 100%); }
+  .overlay.still, .overlay.still .dialog { animation: none; }
+  .dialog.tv .body { padding: 18px 20px; font-size: 14px; line-height: 1.5; }
+  .dialog.tv p { margin: 0 0 12px; }
+  .tv-stepno, .dialog.tv .hint { font-size: 13px; color: var(--secondary-text-color, #666); }
+  .tv-choice { display: flex; align-items: center; gap: 14px; width: 100%;
+    text-align: left; padding: 14px; margin: 0 0 10px; border-radius: 12px; }
+  .tv-choice b, .tv-check b { display: block; font-weight: 600; }
+  .tv-choice small, .tv-check small { font-size: 13px; font-weight: 400;
+    color: var(--secondary-text-color, #666); }
+  .tv-check { display: flex; gap: 12px; padding: 12px 0; cursor: pointer;
+    border-top: 1px solid var(--divider-color, #e0e0e0); }
+  .tv-check input { width: 18px; height: 18px; margin: 2px 0 0; flex: none;
+    accent-color: var(--nl-accent, #ffe500); }
+  .tv-field { margin: 0 0 14px; }
+  .tv-field label { display: block; margin: 0 0 4px; }
+  .tv-field .hint { margin: 4px 0 0; }
+  .tv-error { color: var(--error-color, #e53935); margin: 0; min-height: 21px; }
+  .tv-allow { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px;
+    background: rgba(255, 229, 0, .16); border: 1px solid var(--nl-accent, #ffe500); }
+  .tv-allow b { display: block; }
+  .tv-step { display: flex; align-items: center; gap: 12px; padding: 10px 0;
+    color: var(--secondary-text-color, #666); }
+  .tv-step.now { color: var(--primary-text-color, #111); font-weight: 600; }
+  .tv-step.done svg { color: var(--success-color, #43a047); }
+  .tv-step.now svg { animation: tv-spin 1s linear infinite; }
+  .tv-step.failed { color: var(--error-color, #e53935); }
+  @keyframes tv-spin { to { transform: rotate(360deg) } }
+  @media (prefers-reduced-motion: reduce) { .tv-step.now svg { animation: none; } }
 
   /* The Netherlands is portrait-shaped; at full card width the map would be
      ~1.2x taller than it is wide. Side-by-side with the alert list keeps both
@@ -1428,8 +1577,9 @@ class NlAlertPanel extends HTMLElement {
     // Tv's section state (loaded lazily when the section is first opened).
     this._tvs = [];
     this._tvLoaded = false;
-    this._tvExpected = "";
     this._tvBusy = {};
+    this._tvMenu = "";
+    this._tvWizard = null;
     this._tvFeedback = null;
     this._toast = null;
     this._timer = null;
@@ -3013,12 +3163,7 @@ class NlAlertPanel extends HTMLElement {
         id: "tvs",
         label: "TV's",
         title: "TV's",
-        lead:
-          "Toon NL-Alert automatisch op de tv zodra er een melding in jouw " +
-          "gebied is. Home Assistant installeert de app op een Android TV en " +
-          "opent hem bij een alert, zonder app-winkel. Een oudere tv zonder " +
-          "app voeg je toe met een HDMI-CEC-schakelaar; die zet de tv bij een " +
-          "melding aan.",
+        lead: TV_TEXT.lead,
         fields: [],
         rows: () => this._tvRows(),
       },
@@ -3857,21 +4002,7 @@ class NlAlertPanel extends HTMLElement {
     });
     on("siren-help", "click", () => this._openHelp("siren"));
 
-    // Tv's section. The add-form fields must not reach the settings
-    // container's autosave listener, or every keystroke would re-save the
-    // (unrelated) options and reload the entry.
-    ["tv_ip", "tv_name", "tv_area", "tv_kind", "tv_cec"].forEach((id) => {
-      const node = root.getElementById(id);
-      if (!node) return;
-      node.addEventListener("input", (ev) => ev.stopPropagation());
-      node.addEventListener("change", (ev) => ev.stopPropagation());
-    });
-    on("tv_add", "click", () => this._tvAdd());
-    on("tv_kind", "change", () => this._tvApplyKind());
-    on("tv_ip", "keydown", (ev) => {
-      if (ev.key === "Enter") this._tvAdd();
-    });
-    this._tvApplyKind();
+    on("tv_open_add", "click", () => this._tvOpenAdd());
     const tvList = root.getElementById("tv-list");
     if (tvList) this._tvBindList(tvList);
     if (this._section === "tvs") this._tvEnsureLoaded();
@@ -3881,148 +4012,100 @@ class NlAlertPanel extends HTMLElement {
   /* ── Tv's ──────────────────────────────────────────────────────────────── */
 
   _tvRows() {
-    const help = `
-      <div class="tv-help">
-        <h4>Eenmalig op de tv <span class="tag">ontwikkelaar</span></h4>
-        <ol>
-          <li>Ga op de tv naar <code>Instellingen › Apparaatvoorkeuren › Over</code>
-            en tik 7× op <code>Build</code>.</li>
-          <li>Open <code>Ontwikkelaarsopties</code> en zet
-            <code>USB-foutopsporing</code> en <code>Netwerk-foutopsporing</code> aan.</li>
-          <li>Zet <code>Netwerkstandby</code> (ontwaken via wifi) aan, zodat de tv
-            ook uit stand-by te wekken is.</li>
-          <li>Bij het toevoegen vraagt de tv eenmalig
-            <em>"Debuggen via dit apparaat toestaan?"</em> — accepteer dat op het scherm.</li>
-        </ol>
-      </div>`;
-
-    const areas = this._tvAreaList();
-    const areaSelect = areas.length
-      ? `<select class="ar" id="tv_area">
-           <option value="">— ruimte —</option>
-           ${areas
-             .map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`)
-             .join("")}
-         </select>`
-      : "";
-    const switches = this._tvSwitchList();
-    const cecSelect = `<select class="ar" id="tv_cec">
-         <option value="">— CEC-schakelaar —</option>
-         ${switches
-           .map(
-             (s) =>
-               `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`
-           )
-           .join("")}
-       </select>`;
-    const kindSelect = `<select class="ar" id="tv_kind">
-         <option value="android">Android TV (app)</option>
-         <option value="cec">Oudere tv (alleen CEC)</option>
-       </select>`;
-    const expected = this._tvExpected
-      ? `Home Assistant installeert app-versie <code>v${escapeHtml(
-          this._tvExpected
-        )}</code> van de GitHub-release via ADB.`
-      : "Home Assistant installeert de app van de GitHub-release via ADB.";
-    const add = `
-      <div class="tv-add">
-        ${kindSelect}
-        <input class="ip" type="text" id="tv_ip" placeholder="IP-adres, bijv. 192.168.0.106">
-        <input class="nm" type="text" id="tv_name" placeholder="Naam (optioneel)">
-        ${areaSelect}
-        ${cecSelect}
-        <button class="tv-primary" id="tv_add">Toevoegen &amp; installeren</button>
-      </div>
-      <p class="tv-note" id="tv-note">${expected}</p>`;
-
-    return (
-      help +
-      add +
-      `<div id="tv-feedback-slot">${this._tvFeedbackHtml()}</div>` +
-      `<div id="tv-list">${this._tvListHtml()}</div>`
-    );
+    return `
+      <div class="tv-top"><button id="tv_open_add">${TV_TEXT.add}</button></div>
+      <div id="tv-feedback-slot" aria-live="polite">${this._tvFeedbackHtml()}</div>
+      <div id="tv-list" class="tv-list">${this._tvListHtml()}</div>`;
   }
 
   _tvFeedbackHtml() {
     const fb = this._tvFeedback;
     if (!fb) return "";
-    return `<div class="tv-feedback ${fb.kind}">${escapeHtml(fb.text)}</div>`;
+    const tone = fb.kind === "error" ? "tv-bad" : "tv-good";
+    return `<div class="tv-feedback ${tone}">${escapeHtml(fb.text)}</div>`;
   }
 
   _tvListHtml() {
-    if (!this._tvLoaded) return `<div class="tv-empty">TV's laden…</div>`;
-    if (!this._tvs.length) {
-      return `<div class="tv-empty">Nog geen tv's gekoppeld.</div>`;
-    }
+    if (!this._tvLoaded) return `<div class="tv-empty">${TV_TEXT.loading}</div>`;
+    if (!this._tvs.length) return `<div class="tv-empty">${TV_TEXT.empty}</div>`;
     return this._tvs.map((tv) => this._tvCard(tv)).join("");
   }
 
-  /** Friendly name of a CEC switch entity, falling back to the entity id. */
-  _tvCecLabel(entityId) {
-    const st =
-      this._hass && this._hass.states ? this._hass.states[entityId] : null;
-    return (st && st.attributes && st.attributes.friendly_name) || entityId;
+  _tvFind(host) {
+    return (this._tvs || []).find((tv) => tv.host === host);
+  }
+
+  /** The name someone chose; without one the backend stores the address. */
+  _tvOwnName(tv) {
+    return tv.name && tv.name !== tv.host ? tv.name : "";
+  }
+
+  /** What people call the TV: its name, else its room, never a bare IP. */
+  _tvLabel(tv) {
+    const plain = (t) => this._tvOwnName(t) || t.area || TV_TEXT.unnamed;
+    const label = plain(tv);
+    const twins = (this._tvs || []).filter((t) => plain(t) === label);
+    return twins.length > 1 ? `${label} (${tv.host})` : label;
+  }
+
+  _tvStatus(tv) {
+    const t = TV_TEXT.status;
+    const states = this._hass && this._hass.states;
+    if (tv.cec_switch && states && !states[tv.cec_switch]) {
+      return { tone: "tv-bad", icon: "error", text: t.cecMissing };
+    }
+    if (tv.kind === "cec") return { tone: "tv-good", icon: "check", text: t.cecReady };
+    if (!tv.app_version) return { tone: "tv-warn", icon: "wait", text: t.noApp };
+    if (tv.update_available) {
+      return { tone: "tv-warn", icon: "wait", text: t.update(tv.expected_version) };
+    }
+    return { tone: "tv-good", icon: "check", text: t.ready };
   }
 
   _tvCard(tv) {
-    const host = tv.host;
-    const busy = this._tvBusy[host];
+    const host = escapeHtml(tv.host);
+    const label = escapeHtml(this._tvLabel(tv));
+    const busy = this._tvBusy[tv.host];
     const cecOnly = tv.kind === "cec";
-    const glyph =
-      `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" ` +
-      `stroke="currentColor" stroke-width="2" stroke-linecap="round" ` +
-      `stroke-linejoin="round"><rect x="2" y="5" width="20" height="13" rx="2"/>` +
-      `<path d="M8 21h8"/></svg>`;
+    const detail = cecOnly
+      ? TV_TEXT.detail.cec
+      : tv.cec_switch
+      ? TV_TEXT.detail.androidCec
+      : TV_TEXT.detail.android;
+    const st = this._tvStatus(tv);
+    const status = busy
+      ? `<div class="status">${escapeHtml(TV_TEXT.busy[busy])}</div>`
+      : `<div class="status ${st.tone}">${escapeHtml(st.text)}</div>`;
 
-    const parts = [];
-    if (cecOnly) {
-      parts.push("oudere tv (CEC)");
-      if (tv.area) parts.push(tv.area);
-      parts.push(`via ${this._tvCecLabel(tv.cec_switch)}`);
-    } else {
-      parts.push(host);
-      if (tv.area) parts.push(tv.area);
-      parts.push(tv.app_version ? `app v${tv.app_version}` : "nog niet gekoppeld");
-      if (tv.cec_switch) parts.push(`+ CEC: ${this._tvCecLabel(tv.cec_switch)}`);
-    }
-    const sub = parts.join(" · ");
-
-    let badge;
-    let acts;
-    if (busy) {
-      badge = `<span class="tv-badge busy">${escapeHtml(busy)}…</span>`;
-      acts = "";
-    } else if (cecOnly) {
-      badge = `<span class="tv-badge ok">CEC</span>`;
-      acts =
-        `<button data-tv-test="${escapeHtml(host)}">Test</button>` +
-        `<button class="danger" data-tv-remove="${escapeHtml(host)}">Verwijderen</button>`;
-    } else if (tv.update_available) {
-      badge = `<span class="tv-badge upd">Update → v${escapeHtml(
-        tv.expected_version || this._tvExpected
-      )}</span>`;
-      acts =
-        `<button class="tv-primary" data-tv-update="${escapeHtml(host)}">Bijwerken</button>` +
-        `<button data-tv-test="${escapeHtml(host)}">Test</button>` +
-        `<button data-tv-pair="${escapeHtml(host)}">Koppel opnieuw</button>` +
-        `<button class="danger" data-tv-remove="${escapeHtml(host)}">Verwijderen</button>`;
-    } else {
-      badge = `<span class="tv-badge ok">Actueel</span>`;
-      acts =
-        `<button data-tv-test="${escapeHtml(host)}">Test</button>` +
-        `<button data-tv-test="${escapeHtml(host)}" data-silent>Test stil</button>` +
-        `<button data-tv-pair="${escapeHtml(host)}">Koppel opnieuw</button>` +
-        `<button class="danger" data-tv-remove="${escapeHtml(host)}">Verwijderen</button>`;
-    }
+    const open = this._tvMenu === tv.host && !busy;
+    const needsApp = !cecOnly && (tv.update_available || !tv.app_version);
+    const button = (act, text, cls = "tv-btn") =>
+      `<button class="${cls}" data-tv-act="${act}" data-host="${host}">${text}</button>`;
+    const acts = busy
+      ? ""
+      : `<div class="tv-acts">
+          ${needsApp ? button("update", TV_TEXT.update, "") : button("test", TV_TEXT.test)}
+          <button class="tv-btn icon" data-tv-act="menu" data-host="${host}"
+            aria-expanded="${open}" aria-label="${TV_TEXT.more} ${label}">${tvIcon("dots")}</button>
+        </div>`;
+    const menu = open
+      ? `<div class="tv-menu">
+          ${needsApp ? button("test", TV_TEXT.test) : ""}
+          ${button("edit", TV_TEXT.edit)}
+          ${cecOnly ? "" : button("pair", TV_TEXT.pair)}
+          ${button("remove", TV_TEXT.remove, "tv-btn danger")}
+        </div>`
+      : "";
 
     return `
       <div class="tv-row">
-        <div class="glyph">${glyph}</div>
+        <div class="glyph">${tvIcon("tv", 26)}</div>
         <div class="meta">
-          <div class="name">${escapeHtml(tv.name || host)}</div>
-          <div class="sub">${escapeHtml(sub)}</div>
+          <div class="name">${label}</div>
+          ${status}
+          <div class="sub">${escapeHtml(detail)}</div>
         </div>
-        <div class="right">${badge}<div class="tv-acts">${acts}</div></div>
+        ${acts}${menu}
       </div>`;
   }
 
@@ -4049,54 +4132,27 @@ class NlAlertPanel extends HTMLElement {
       .sort((a, b) => a.name.localeCompare(b.name, "nl"));
   }
 
-  /** Reflect the chosen TV kind: an older CEC-only set needs no IP and no app. */
-  _tvApplyKind() {
-    const root = this.shadowRoot;
-    const kind = root.getElementById("tv_kind")?.value || "android";
-    const cecOnly = kind === "cec";
-    const ip = root.getElementById("tv_ip");
-    if (ip) ip.style.display = cecOnly ? "none" : "";
-    const help = root.querySelector(".tv-help");
-    if (help) help.style.display = cecOnly ? "none" : "";
-    const btn = root.getElementById("tv_add");
-    if (btn) btn.textContent = cecOnly ? "Toevoegen" : "Toevoegen & installeren";
-    const note = root.getElementById("tv-note");
-    if (note) {
-      note.innerHTML = cecOnly
-        ? "Voor een oudere tv zonder app: kies de CEC-schakelaar van de HDMI-CEC-module. " +
-          "Bij een melding zet NL-Alert de tv via die schakelaar aan."
-        : this._tvExpected
-        ? `Home Assistant installeert app-versie <code>v${escapeHtml(
-            this._tvExpected
-          )}</code> van de GitHub-release via ADB. Kies optioneel een CEC-schakelaar zodat de tv ook uit stand-by aangaat.`
-        : "Home Assistant installeert de app van de GitHub-release via ADB.";
-    }
-  }
-
   _tvBindList(list) {
-    list
-      .querySelectorAll("[data-tv-test]")
-      .forEach((b) =>
-        b.addEventListener("click", () => this._tvTest(b.dataset.tvTest, b.hasAttribute("data-silent")))
-      );
-    list
-      .querySelectorAll("[data-tv-update]")
-      .forEach((b) =>
-        b.addEventListener("click", () => this._tvUpdate(b.dataset.tvUpdate))
-      );
-    list
-      .querySelectorAll("[data-tv-pair]")
-      .forEach((b) =>
-        b.addEventListener("click", () => this._tvPair(b.dataset.tvPair))
-      );
-    list
-      .querySelectorAll("[data-tv-remove]")
-      .forEach((b) =>
-        b.addEventListener("click", () => this._tvRemove(b.dataset.tvRemove))
-      );
+    const run = {
+      menu: (host) => {
+        this._tvMenu = this._tvMenu === host ? "" : host;
+        this._tvRepaint();
+        const again = [...list.querySelectorAll('[data-tv-act="menu"]')].find(
+          (b) => b.dataset.host === host
+        );
+        if (again) again.focus();
+      },
+      test: (host) => this._tvOpenTest(host),
+      edit: (host) => this._tvOpenEdit(host),
+      update: (host) => this._tvUpdate(host),
+      pair: (host) => this._tvPair(host),
+      remove: (host) => this._tvRemove(host),
+    };
+    list.querySelectorAll("[data-tv-act]").forEach((b) =>
+      b.addEventListener("click", () => run[b.dataset.tvAct](b.dataset.host))
+    );
   }
 
-  /** Repaint only the list and feedback, so the add-form inputs keep focus. */
   _tvRepaint() {
     const list = this.shadowRoot.getElementById("tv-list");
     if (list) {
@@ -4119,181 +4175,480 @@ class NlAlertPanel extends HTMLElement {
     try {
       const res = await this._hass.callWS({ type: "nl_alert/tv_list" });
       this._tvs = res.tvs || [];
-      this._tvExpected = res.expected_version || this._tvExpected;
-      this._tvLoaded = true;
     } catch (err) {
-      this._tvLoaded = true;
       this._tvFeedback = {
         kind: "error",
-        text: `Kon de tv-lijst niet laden: ${err.message || err}`,
+        text: `${TV_TEXT.loadFailed} ${err.message || err}`,
       };
     }
+    this._tvLoaded = true;
     this._tvRepaint();
   }
 
   _tvErrText(err) {
-    const code = err && err.code;
     const msg = (err && err.message) || String(err);
-    if (code === "auth_required") return msg;
-    if (code === "apk_error") return `De app kon niet worden opgehaald: ${msg}`;
-    if (code === "not_found" || code === "pair_error" || code === "tv_error")
-      return msg;
-    return `Mislukt: ${msg}`;
+    return err && err.code === "apk_error"
+      ? `De app kon niet worden opgehaald: ${msg}`
+      : msg;
   }
 
-  async _tvAdd() {
-    const root = this.shadowRoot;
-    const kind = root.getElementById("tv_kind")?.value || "android";
-    const ip = (root.getElementById("tv_ip")?.value || "").trim();
-    const name = (root.getElementById("tv_name")?.value || "").trim();
-    const area = (root.getElementById("tv_area")?.value || "").trim();
-    const cecSwitch = (root.getElementById("tv_cec")?.value || "").trim();
-    const cecOnly = kind === "cec";
-    this._tvFeedback = null;
-
-    if (cecOnly) {
-      if (!cecSwitch) {
-        this._tvFeedback = {
-          kind: "error",
-          text: "Kies de CEC-schakelaar van de oudere tv.",
-        };
-        this._tvRepaint();
-        return;
-      }
-    } else if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
-      this._tvFeedback = {
-        kind: "error",
-        text: "Vul een geldig IP-adres in, bijv. 192.168.0.106.",
-      };
-      this._tvRepaint();
-      return;
-    }
-
-    const btn = root.getElementById("tv_add");
-    const prev = btn ? btn.textContent : "";
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = "Bezig…";
-    }
-    try {
-      const res = await this._hass.callWS({
-        type: "nl_alert/tv_add",
-        host: cecOnly ? cecSwitch : ip,
-        name,
-        area,
-        mac: "",
-        kind,
-        cec_switch: cecSwitch,
-      });
-      const who = (res.tv && res.tv.name) || (cecOnly ? cecSwitch : ip);
-      if (cecOnly) {
-        this._tvFeedback = {
-          kind: "ok",
-          text: `${who} toegevoegd. Bij een melding gaat de tv aan via CEC.`,
-        };
-      } else {
-        this._tvFeedback = res.paired
-          ? {
-              kind: "ok",
-              text: `${who} toegevoegd, de app is geïnstalleerd en gekoppeld.`,
-            }
-          : {
-              kind: "error",
-              text:
-                res.pair_detail ||
-                `${who} toegevoegd en de app is geïnstalleerd, maar nog niet gekoppeld.`,
-            };
-      }
-      ["tv_ip", "tv_name"].forEach((id) => {
-        const node = root.getElementById(id);
-        if (node) node.value = "";
-      });
-      await this._tvReload();
-    } catch (err) {
-      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
-      this._tvRepaint();
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = prev;
-      }
-    }
-  }
-
-  async _tvTest(host, silent = false) {
-    this._tvBusy[host] = "Testen";
+  /** Run one action on a TV: busy line, result line, fresh list. */
+  async _tvRun(host, what, call) {
+    this._tvBusy[host] = what;
+    this._tvMenu = "";
     this._tvFeedback = null;
     this._tvRepaint();
     try {
+      const text = await call();
+      this._tvFeedback = text ? { kind: "ok", text } : null;
+    } catch (err) {
+      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
+    }
+    delete this._tvBusy[host];
+    await this._tvReload();
+  }
+
+  _tvTest(host, silent) {
+    return this._tvRun(host, "test", async () => {
       const res = await this._hass.callWS({ type: "nl_alert/tv_test", host, silent });
-      let text = "De tv is aangezet.";
-      if (res.shown === true) {
-        text = "De tv heeft de testmelding opgehaald. Hij verdwijnt na 30 seconden vanzelf.";
-      } else if (res.shown === false) {
-        text = "De app is geopend. Werk de app bij om ook een testmelding te tonen.";
-      }
-      this._tvFeedback = { kind: "ok", text };
-    } catch (err) {
-      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
-    } finally {
-      delete this._tvBusy[host];
-      this._tvRepaint();
-    }
+      if (res.shown === true) return TV_TEXT.done.shown;
+      return res.shown === false ? TV_TEXT.done.opened : TV_TEXT.done.on;
+    });
   }
 
-  async _tvPair(host) {
-    this._tvBusy[host] = "Koppelen";
-    this._tvFeedback = null;
-    this._tvRepaint();
-    try {
+  _tvPair(host) {
+    return this._tvRun(host, "pair", async () => {
       await this._hass.callWS({ type: "nl_alert/tv_pair", host });
-      this._tvFeedback = { kind: "ok", text: "De tv is opnieuw gekoppeld." };
-    } catch (err) {
-      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
-    } finally {
-      delete this._tvBusy[host];
-      this._tvRepaint();
-    }
+      return TV_TEXT.done.pair;
+    });
   }
 
-  async _tvUpdate(host) {
-    this._tvBusy[host] = "Bijwerken";
-    this._tvFeedback = null;
-    this._tvRepaint();
-    try {
+  _tvUpdate(host) {
+    return this._tvRun(host, "update", async () => {
       await this._hass.callWS({ type: "nl_alert/tv_update", host });
-      this._tvFeedback = { kind: "ok", text: "De app is bijgewerkt." };
-      delete this._tvBusy[host];
-      await this._tvReload();
-    } catch (err) {
-      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
-      delete this._tvBusy[host];
-      this._tvRepaint();
-    }
+      return TV_TEXT.done.update;
+    });
   }
 
   async _tvRemove(host) {
-    const tv = (this._tvs || []).find((t) => t.host === host);
-    const label = (tv && tv.name) || host;
-    if (
-      !window.confirm(
-        `"${label}" uit de lijst verwijderen? De app blijft op de tv staan.`
-      )
-    ) {
+    const tv = this._tvFind(host);
+    const label = tv ? this._tvLabel(tv) : host;
+    if (!window.confirm(`"${label}" ${TV_TEXT.removeConfirm}`)) return;
+    await this._tvRun(host, "remove", async () => {
+      await this._hass.callWS({ type: "nl_alert/tv_remove", host });
+      return "";
+    });
+  }
+
+  /* ── Tv dialogs ────────────────────────────────────────────────────────── */
+
+  /**
+   * One dialog for all TV questions, on the layer above the settings.
+   * `back` and `next` are { text, run }; leave one out to drop its button.
+   */
+  _tvDialog({ title, step = "", body, back, next }) {
+    const root = this.shadowRoot.getElementById("help-root");
+    if (!root) return null;
+    window.removeEventListener("keydown", this._helpEsc);
+    // Only the first screen animates in; the next steps just change content.
+    const still = root.querySelector(".dialog.tv") ? " still" : "";
+    root.innerHTML = `
+      <div class="overlay help-overlay${still}">
+        <div class="dialog tv" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+          <header>
+            <h2>${escapeHtml(title)}</h2>
+            <span style="flex:1"></span>
+            <button class="tv-btn icon" id="tvd-close" aria-label="${TV_TEXT.close}">✕</button>
+          </header>
+          <div class="body">
+            ${step ? `<p class="tv-stepno">${escapeHtml(step)}</p>` : ""}
+            ${body}
+          </div>
+          <footer>
+            ${back ? `<button class="tv-btn" id="tvd-back">${back.text}</button>` : ""}
+            <span class="grow"></span>
+            ${next ? `<button id="tvd-next">${next.text}</button>` : ""}
+          </footer>
+        </div>
+      </div>`;
+    root.querySelector("#tvd-close").addEventListener("click", () => this._tvCloseDialog());
+    if (back) root.querySelector("#tvd-back").addEventListener("click", back.run);
+    if (next) root.querySelector("#tvd-next").addEventListener("click", next.run);
+    this._helpEsc = (ev) => {
+      if (ev.key === "Escape") this._tvCloseDialog();
+    };
+    window.addEventListener("keydown", this._helpEsc);
+    const first = root.querySelector(
+      ".body input, .body select, .body button, #tvd-next, #tvd-close"
+    );
+    if (first) first.focus();
+    return root;
+  }
+
+  _tvCloseDialog() {
+    this._tvWizard = null;
+    this._closeHelp();
+    const add = this.shadowRoot.getElementById("tv_open_add");
+    if (add) add.focus();
+  }
+
+  _tvChoice(id, icon, [head, sub]) {
+    return `<button class="tv-btn tv-choice" data-choice="${id}">${tvIcon(icon, 26)}
+      <span><b>${escapeHtml(head)}</b><small>${escapeHtml(sub)}</small></span></button>`;
+  }
+
+  _tvOnChoice(root, run) {
+    root
+      .querySelectorAll("[data-choice]")
+      .forEach((b) => b.addEventListener("click", () => run(b.dataset.choice)));
+  }
+
+  _tvOpenTest(host) {
+    const tv = this._tvFind(host);
+    if (!tv) return;
+    // Without the current app there is no picture or sound to choose.
+    if (tv.kind === "cec" || tv.update_available || !tv.app_version) {
+      this._tvTest(host, false);
       return;
     }
-    this._tvBusy[host] = "Verwijderen";
-    this._tvFeedback = null;
-    this._tvRepaint();
-    try {
-      await this._hass.callWS({ type: "nl_alert/tv_remove", host });
-      delete this._tvBusy[host];
-      await this._tvReload();
-    } catch (err) {
-      this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
-      delete this._tvBusy[host];
-      this._tvRepaint();
+    const root = this._tvDialog({
+      title: TV_TEXT.testTitle(this._tvLabel(tv)),
+      body:
+        `<p>${TV_TEXT.testLead}</p>` +
+        this._tvChoice("loud", "sound", TV_TEXT.testLoud) +
+        this._tvChoice("silent", "mute", TV_TEXT.testSilent),
+      back: { text: TV_TEXT.cancel, run: () => this._tvCloseDialog() },
+    });
+    this._tvOnChoice(root, (choice) => {
+      this._tvCloseDialog();
+      this._tvTest(host, choice === "silent");
+    });
+  }
+
+  /** The fields that describe a TV, shared by adding and changing one. */
+  _tvFieldsHtml(tv) {
+    const cecOnly = tv.kind === "cec";
+    const option = (value, text, chosen) =>
+      `<option value="${escapeHtml(value)}"${value === chosen ? " selected" : ""}>` +
+      `${escapeHtml(text)}</option>`;
+
+    const areas = this._tvAreaList();
+    if (tv.area && !areas.includes(tv.area)) areas.unshift(tv.area);
+    const switches = this._tvSwitchList();
+    if (tv.cec_switch && !switches.some((s) => s.id === tv.cec_switch)) {
+      switches.unshift({ id: tv.cec_switch, name: tv.cec_switch });
     }
+    // A home has hundreds of switches; put the ones that look like a TV on top.
+    const likely = (s) => /cec|hdmi|(^|[^a-z])tv([^a-z]|$)/i.test(`${s.id} ${s.name}`);
+    const group = (title, items) =>
+      items.length
+        ? `<optgroup label="${title}">${items
+            .map((s) => option(s.id, s.name, tv.cec_switch))
+            .join("")}</optgroup>`
+        : "";
+
+    const ip = cecOnly
+      ? ""
+      : `<div class="tv-field">
+          <label for="tvf-ip">${TV_TEXT.ip}</label>
+          <input type="text" id="tvf-ip" inputmode="decimal" autocomplete="off"
+            placeholder="192.168.1.50" value="${escapeHtml(tv.host)}">
+          <p class="hint">${TV_TEXT.ipHint}</p>
+        </div>`;
+    const area = areas.length
+      ? `<div class="tv-field">
+          <label for="tvf-area">${TV_TEXT.area}</label>
+          <select id="tvf-area">${option("", TV_TEXT.areaNone, tv.area)}${areas
+            .map((a) => option(a, a, tv.area))
+            .join("")}</select>
+        </div>`
+      : "";
+    return `
+      ${ip}${area}
+      <div class="tv-field">
+        <label for="tvf-name">${areas.length ? TV_TEXT.nameOptional : TV_TEXT.name}</label>
+        <input type="text" id="tvf-name" maxlength="60" autocomplete="off"
+          value="${escapeHtml(tv.name)}">
+        ${areas.length ? `<p class="hint">${TV_TEXT.nameHint}</p>` : ""}
+      </div>
+      <div class="tv-field">
+        <label for="tvf-cec">${cecOnly ? TV_TEXT.cec : TV_TEXT.cecOptional}</label>
+        <select id="tvf-cec">
+          ${option("", cecOnly ? TV_TEXT.cecPick : TV_TEXT.cecNone, tv.cec_switch)}
+          ${group(TV_TEXT.cecLikely, switches.filter(likely))}
+          ${group(TV_TEXT.cecOther, switches.filter((s) => !likely(s)))}
+        </select>
+        ${cecOnly ? "" : `<p class="hint">${TV_TEXT.cecHint}</p>`}
+      </div>
+      <p class="tv-error" id="tvf-error" aria-live="polite"></p>`;
+  }
+
+  _tvReadFields() {
+    const value = (id) =>
+      (this.shadowRoot.getElementById(id)?.value || "").trim();
+    return {
+      host: value("tvf-ip"),
+      name: value("tvf-name"),
+      area: value("tvf-area"),
+      cec_switch: value("tvf-cec"),
+    };
+  }
+
+  /** Check the fields; shows what is wrong and returns false when they fail. */
+  _tvFieldsOk(tv, oldHost) {
+    const cecOnly = tv.kind === "cec";
+    const host = cecOnly ? tv.cec_switch : tv.host;
+    const octets = /^\d{1,3}(\.\d{1,3}){3}$/.test(tv.host) && tv.host.split(".");
+    let error = "";
+    let field = cecOnly ? "tvf-cec" : "tvf-ip";
+    if (cecOnly && !tv.cec_switch) error = TV_TEXT.cecError;
+    else if (!cecOnly && !(octets && octets.every((o) => Number(o) <= 255))) {
+      error = TV_TEXT.ipError;
+    } else if (host !== oldHost && this._tvFind(host)) error = TV_TEXT.ipKnown;
+    if (!error) return true;
+    this._tvFieldError(error);
+    this.shadowRoot.getElementById(field)?.focus();
+    return false;
+  }
+
+  _tvFieldError(text) {
+    const el = this.shadowRoot.getElementById("tvf-error");
+    if (el) el.textContent = text;
+  }
+
+  _tvOpenEdit(host) {
+    const tv = this._tvFind(host);
+    if (!tv) return;
+    this._tvDialog({
+      title: TV_TEXT.editTitle(this._tvLabel(tv)),
+      body: this._tvFieldsHtml({ ...tv, name: this._tvOwnName(tv) }),
+      back: { text: TV_TEXT.cancel, run: () => this._tvCloseDialog() },
+      next: { text: TV_TEXT.save, run: () => this._tvSaveEdit(tv) },
+    });
+  }
+
+  async _tvSaveEdit(tv) {
+    const fields = { ...this._tvReadFields(), kind: tv.kind };
+    if (!this._tvFieldsOk(fields, tv.host)) return;
+    const save = this.shadowRoot.getElementById("tvd-next");
+    save.disabled = true;
+    try {
+      await this._hass.callWS({
+        type: "nl_alert/tv_edit",
+        host: tv.host,
+        new_host: fields.host,
+        name: fields.name,
+        area: fields.area,
+        cec_switch: fields.cec_switch,
+      });
+    } catch (err) {
+      this._tvFieldError(this._tvErrText(err));
+      save.disabled = false;
+      return;
+    }
+    this._tvMenu = "";
+    this._tvFeedback = { kind: "ok", text: TV_TEXT.done.edit };
+    this._tvCloseDialog();
+    await this._tvReload();
+  }
+
+  /* ── Adding a tv, step by step ─────────────────────────────────────────── */
+
+  _tvOpenAdd() {
+    this._tvFeedback = null;
+    this._tvMenu = "";
+    this._tvRepaint();
+    this._tvWizard = { kind: "android", host: "", name: "", area: "", cec_switch: "", ready: [] };
+    this._tvStepKind();
+  }
+
+  _tvStepLabel(n) {
+    return TV_TEXT.step(n, this._tvWizard.kind === "cec" ? 2 : 4);
+  }
+
+  _tvStepKind() {
+    const root = this._tvDialog({
+      title: TV_TEXT.kindTitle,
+      body:
+        this._tvChoice("android", "tv", TV_TEXT.kindAndroid) +
+        this._tvChoice("cec", "plug", TV_TEXT.kindCec),
+      back: { text: TV_TEXT.cancel, run: () => this._tvCloseDialog() },
+    });
+    this._tvOnChoice(root, (kind) => {
+      this._tvWizard.kind = kind;
+      if (kind === "cec") this._tvStepWhich();
+      else this._tvStepPrepare();
+    });
+  }
+
+  _tvStepPrepare() {
+    const wiz = this._tvWizard;
+    const root = this._tvDialog({
+      title: TV_TEXT.prepareTitle,
+      step: this._tvStepLabel(2),
+      body:
+        `<p>${TV_TEXT.prepareLead}</p>` +
+        TV_TEXT.prepare
+          .map(
+            ([head, sub], i) => `
+          <label class="tv-check">
+            <input type="checkbox" data-ready="${i}" ${wiz.ready[i] ? "checked" : ""}>
+            <span><b>${escapeHtml(head)}</b><small>${escapeHtml(sub)}</small></span>
+          </label>`
+          )
+          .join(""),
+      back: { text: TV_TEXT.back, run: () => this._tvStepKind() },
+      next: { text: TV_TEXT.prepareNext, run: () => this._tvStepWhich() },
+    });
+    root.querySelectorAll("[data-ready]").forEach((box) =>
+      box.addEventListener("change", () => {
+        wiz.ready[Number(box.dataset.ready)] = box.checked;
+      })
+    );
+  }
+
+  _tvStepWhich(error = "") {
+    const wiz = this._tvWizard;
+    const cecOnly = wiz.kind === "cec";
+    const keep = () => Object.assign(wiz, this._tvReadFields());
+    this._tvDialog({
+      title: cecOnly ? TV_TEXT.switchTitle : TV_TEXT.whichTitle,
+      step: this._tvStepLabel(cecOnly ? 2 : 3),
+      body: this._tvFieldsHtml(wiz),
+      back: {
+        text: TV_TEXT.back,
+        run: () => {
+          keep();
+          if (cecOnly) this._tvStepKind();
+          else this._tvStepPrepare();
+        },
+      },
+      next: {
+        text: cecOnly ? TV_TEXT.addCec : TV_TEXT.install,
+        run: () => {
+          keep();
+          if (this._tvFieldsOk(wiz)) this._tvInstall();
+        },
+      },
+    });
+    if (error) this._tvFieldError(error);
+  }
+
+  _tvPaintInstall(step, error = "") {
+    const at = Math.max(0, TV_STEPS.indexOf(step));
+    const row = (id, i) => {
+      const state = i < at ? "done" : i > at ? "" : error ? "failed" : "now";
+      const icon = { done: "check", now: "busy", failed: "error" }[state] || "wait";
+      return `<div class="tv-step ${state}">${tvIcon(icon)}<span>${TV_TEXT.steps[id]}</span></div>`;
+    };
+    const allow =
+      step === "connect" && !error
+        ? `<div class="tv-allow" role="status"><b>${TV_TEXT.allowTitle}</b>${TV_TEXT.allowText}</div>`
+        : "";
+    this._tvDialog({
+      title: error ? TV_TEXT.installFailed : TV_TEXT.installTitle,
+      step: this._tvStepLabel(4),
+      body:
+        allow +
+        TV_STEPS.map(row).join("") +
+        (error
+          ? `<p class="tv-error" role="alert">${escapeHtml(error)}</p>`
+          : `<p class="hint">${TV_TEXT.installWait}</p>`),
+      back: error
+        ? { text: TV_TEXT.back, run: () => this._tvStepWhich() }
+        : { text: TV_TEXT.close, run: () => this._tvCloseDialog() },
+      next: error ? { text: TV_TEXT.retry, run: () => this._tvInstall() } : null,
+    });
+  }
+
+  async _tvInstall() {
+    // Closing the dialog clears _tvWizard; the install itself then goes on and
+    // reports in the list instead.
+    const wiz = this._tvWizard;
+    const shown = () => this._tvWizard === wiz;
+    const cecOnly = wiz.kind === "cec";
+    const host = cecOnly ? wiz.cec_switch : wiz.host;
+    let step = TV_STEPS[0];
+    let running = true;
+
+    const follow = async () => {
+      try {
+        const res = await this._hass.callWS({ type: "nl_alert/tv_progress", host });
+        // Late answers never move the list back.
+        if (TV_STEPS.indexOf(res.step) > TV_STEPS.indexOf(step)) {
+          step = res.step;
+          if (running && shown()) this._tvPaintInstall(step);
+        }
+      } catch (err) {
+        // Only the progress display; the install reports its own errors.
+      }
+    };
+    let timer = 0;
+    if (cecOnly) {
+      this.shadowRoot.getElementById("tvd-next").disabled = true;
+    } else {
+      this._tvPaintInstall(step);
+      timer = setInterval(follow, 1000);
+    }
+
+    try {
+      const res = await this._hass.callWS({
+        type: "nl_alert/tv_add",
+        host,
+        name: wiz.name,
+        area: wiz.area,
+        kind: wiz.kind,
+        cec_switch: wiz.cec_switch,
+      });
+      running = false;
+      clearInterval(timer);
+      await this._tvReload();
+      const tv = this._tvFind(host) || res.tv;
+      if (shown()) this._tvStepDone(tv, res);
+      else this._tvReport("ok", TV_TEXT.doneTitle(this._tvLabel(tv)), res.pair_detail);
+    } catch (err) {
+      running = false;
+      clearInterval(timer);
+      const text = this._tvErrText(err);
+      if (!shown()) this._tvReport("error", text);
+      else if (cecOnly) this._tvStepWhich(text);
+      else {
+        await follow();
+        this._tvPaintInstall(step, text);
+      }
+    }
+  }
+
+  _tvReport(kind, text, problem = "") {
+    this._tvFeedback = problem
+      ? { kind: "error", text: problem }
+      : { kind, text };
+    this._tvRepaint();
+  }
+
+  _tvStepDone(tv, res) {
+    const st = this._tvStatus(tv);
+    const cecOnly = tv.kind === "cec";
+    const later = { text: TV_TEXT.later, run: () => this._tvCloseDialog() };
+    // Installed but not paired: testing would fail, so say what to do instead.
+    const problem = res.paired ? "" : res.pair_detail || TV_TEXT.installFailed;
+    this._tvDialog({
+      title: TV_TEXT.doneTitle(this._tvLabel(tv)),
+      body: problem
+        ? `<p class="tv-bad">${escapeHtml(problem)}</p>`
+        : `<p class="${st.tone}">${escapeHtml(st.text)}</p>
+           <p>${cecOnly ? TV_TEXT.doneCec : TV_TEXT.doneAndroid}</p>`,
+      back: problem ? { ...later, text: TV_TEXT.close } : later,
+      next: problem
+        ? null
+        : {
+            text: TV_TEXT.testNow,
+            run: () => {
+              this._tvCloseDialog();
+              this._tvOpenTest(tv.host);
+            },
+          },
+    });
   }
 
 

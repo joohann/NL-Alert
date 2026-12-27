@@ -103,6 +103,16 @@ def upsert_tv(tvs: list[StoredTv], tv: StoredTv) -> list[StoredTv]:
     return result
 
 
+def replace_tv(tvs: list[StoredTv], host: str, tv: StoredTv) -> list[StoredTv]:
+    """Return a new list with the entry for ``host`` replaced, in its place.
+
+    Unlike :func:`upsert_tv` the replacement may have another host, which is
+    how a TV that got a new IP address is kept instead of added again.
+    """
+    host = (host or "").strip()
+    return [tv if existing.host == host else existing for existing in tvs]
+
+
 def remove_tv(tvs: list[StoredTv], host: str) -> list[StoredTv]:
     """Return a new list without the entry for ``host``."""
     host = (host or "").strip()

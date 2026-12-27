@@ -41,6 +41,9 @@ Changelog:
                       test alert over that same route, with or without
                       sound, and reports whether the TV fetched it. TVs are launched at the start
                       of an alert, not after the announcement. App 0.3.0.
+                      The TVs tab is a plain list; adding a TV is a step by
+                      step dialog that shows real progress, and a TV can be
+                      changed (tv_edit), such as after a new IP address.
 """
 from __future__ import annotations
 
@@ -210,6 +213,15 @@ TV_EXTRA_TEST_ID = "test_id"
 # fetch it once the app is open.
 TV_TEST_SECONDS = 30
 TV_TEST_FETCH_TIMEOUT = 25.0
+
+# While adding a TV, someone has to walk through the permission prompt on it.
+TV_ADD_AUTH_TIMEOUT = 45.0
+
+# The steps of adding a TV, in order; the panel shows them as they happen.
+TV_STEP_DOWNLOAD = "download"
+TV_STEP_CONNECT = "connect"
+TV_STEP_INSTALL = "install"
+TV_STEP_PAIR = "pair"
 
 # entry.options key: list of stored-TV dicts (see tv_store.StoredTv).
 CONF_TVS = "tvs"

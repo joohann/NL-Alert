@@ -42,7 +42,7 @@ Custom integration die actieve NL-Alert waarschuwingen ophaalt en doorgeeft aan 
 
 **Notificaties en TV**
 - Kritieke notificaties: iOS critical alert en Android alarm-stream. Voor toestellen die de alarm-stream negeren (veel Samsungs) is er per toestel een gesproken variant.
-- Android TV-app: installeert en koppelt zich via ADB vanuit de tab TV's, en opent bij een melding vanzelf schermvullend op de tv. Met **Test** zie en hoor je een voorbeeldmelding, met **Test stil** alleen het beeld.
+- Android TV-app: installeert en koppelt zich via ADB vanuit de tab TV's, en opent bij een melding vanzelf schermvullend op de tv. Met **Testen** krijg je een voorbeeldmelding, met of zonder geluid.
 - Oudere tv's: koppel per tv een HDMI-CEC-module; de integratie zet de tv dan zelf aan, ook als ADB of de app hapert.
 
 **Paneel met kaart**
@@ -88,7 +88,7 @@ Een melding hoort ook op de tv. Twee manieren, naast elkaar te gebruiken, beide 
   <img src="docs/tv-app-idle.png" width="430" alt="De NL-Alert-app in ruststand: het logo en 'Geen actieve meldingen'">
 </p>
 
-Eenmalig op een Android TV: zet onder **Ontwikkelaarsopties** zowel `USB-foutopsporing` als `Netwerk-foutopsporing` aan, zet `Netwerkstandby` aan zodat de tv uit stand-by te wekken is, en accepteer eenmalig *"Debuggen via dit apparaat toestaan?"* op het scherm.
+Kies **Tv toevoegen**; het paneel leidt je er stap voor stap doorheen. Eenmalig op een Android TV: zet onder **Ontwikkelaarsopties** zowel `USB-foutopsporing` als `Netwerk-foutopsporing` aan, zet `Netwerkstandby` aan zodat de tv uit stand-by te wekken is, en accepteer eenmalig *"Debuggen via dit apparaat toestaan?"* op het scherm.
 
 ### Hardware voor oudere tv's
 
@@ -180,7 +180,7 @@ A Home Assistant custom integration that fetches active NL-Alert warnings and pa
 
 **Notifications and TV**
 - Critical notifications: iOS critical alert and the Android alarm stream. For devices that ignore the alarm stream (many Samsungs) there is a per-device spoken variant.
-- Android TV app: installs and pairs itself over ADB from the TVs tab, and opens full-screen on the TV when an alert fires. **Test** shows an example alert with the alarm, **Test stil** shows it without sound.
+- Android TV app: installs and pairs itself over ADB from the TVs tab, and opens full-screen on the TV when an alert fires. **Testen** (test) shows an example alert, with or without sound.
 - Older TVs: attach an HDMI-CEC module per TV; the integration then powers the set on itself, even when ADB or the app fails.
 
 **Panel with a map**
@@ -226,7 +226,7 @@ An alert belongs on the TV too. Two ways, usable side by side, both set up in th
   <img src="docs/tv-app-idle.png" width="430" alt="The NL-Alert app at rest: the logo and 'No active alerts'">
 </p>
 
-One-off on an Android TV: under **Developer options** turn on both `USB debugging` and `Network debugging`, turn on `Network standby` so the set can be woken from standby, and accept *"Allow debugging from this device?"* on screen once.
+Choose **Tv toevoegen** (add TV); the panel, which is in Dutch, takes you through it step by step. One-off on an Android TV: under **Developer options** turn on both `USB debugging` and `Network debugging`, turn on `Network standby` so the set can be woken from standby, and accept *"Allow debugging from this device?"* on screen once.
 
 ### Hardware for older TVs
 

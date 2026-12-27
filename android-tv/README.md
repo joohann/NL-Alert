@@ -17,9 +17,8 @@ alert and puts it on screen.
    (`/api/nl_alert/tv_alert`, with the login it got when it was paired) and
    shows it full screen. It closes itself when the alert is over.
 
-**Test** in the TVs tab of the panel takes the same route with an example alert:
-marked TEST and gone after 30 seconds. **Test stil** does the same without the
-alarm. The panel reports it when
+**Testen** in the TVs tab of the panel takes the same route with an example alert:
+marked TEST, with or without sound, and gone after 30 seconds. The panel reports it when
 the TV did not fetch the alert. This needs integration 0.35.0 and app 0.3.0.
 
 Nothing from the payload is ever executed; it is only shown.
