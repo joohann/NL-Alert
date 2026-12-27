@@ -93,7 +93,7 @@ Eenmalig op een Android TV: zet onder **Ontwikkelaarsopties** zowel `USB-foutops
 ### Hardware voor oudere tv's
 
 - **HDMI-CEC-module (ESP)**: [voorbeeld op AliExpress](https://nl.aliexpress.com/item/1005009725684108.html). De module stuurt CEC-commando's naar de tv. De tv moet HDMI-CEC ondersteunen en het moet aanstaan in het tv-menu, bijvoorbeeld als Anynet+, Simplink, EasyLink of Bravia Sync.
-- **Firmware**: flash [`esphome/nl-alert-cec.yaml`](esphome/nl-alert-cec.yaml) via USB met ESPHome (vereist ESPHome 2026.11 of nieuwer). Verbind daarna je telefoon met het wifi-netwerk van de module en kies je eigen wifi. In Home Assistant krijg je een `switch`-entiteit, die je in de tab TV's als CEC-schakelaar aan de tv koppelt. Met `Bij aanzetten` kies je of de tv alleen aangaat of ook naar HDMI 1 t/m 4 schakelt. Op het IP-adres van de module staat een afstandsbediening voor de tv als webpagina.
+- **Firmware**: [esphome-hdmi-cec-remote](https://github.com/joohann/esphome-hdmi-cec-remote), met de uitleg om hem te installeren. In Home Assistant krijg je een `switch`-entiteit, die je in de tab TV's als CEC-schakelaar aan de tv koppelt. Op de apparaatpagina van de module kies je of de tv alleen aangaat of naar HDMI 1 t/m 4 schakelt. De module heeft daarnaast een afstandsbediening als webpagina.
 
 ## Installatie
 
@@ -231,7 +231,7 @@ One-off on an Android TV: under **Developer options** turn on both `USB debuggin
 ### Hardware for older TVs
 
 - **HDMI-CEC module (ESP)**: [example on AliExpress](https://nl.aliexpress.com/item/1005009725684108.html). The module sends CEC commands to the TV. The TV must support HDMI-CEC and have it enabled in its menu, for example as Anynet+, Simplink, EasyLink or Bravia Sync.
-- **Firmware**: flash [`esphome/nl-alert-cec.yaml`](esphome/nl-alert-cec.yaml) over USB with ESPHome (requires ESPHome 2026.11 or later). Then connect your phone to the module's Wi-Fi network and pick your own Wi-Fi. Home Assistant gets a `switch` entity that you attach as the CEC switch to the TV in the TVs tab. Use `Bij aanzetten` (when turning on) to choose between power on only (`Alleen aanzetten`) and switching to HDMI 1 to 4. The module's IP address serves a remote control for the TV as a web page.
+- **Firmware**: [esphome-hdmi-cec-remote](https://github.com/joohann/esphome-hdmi-cec-remote), with instructions to install it. Home Assistant gets a `switch` entity that you attach as the CEC switch to the TV in the TVs tab. On the module's device page you choose whether the TV only turns on or switches to HDMI 1 to 4. The module has a remote control as a web page too.
 
 ## Installation
 

@@ -26,9 +26,9 @@ Changelog:
                       a set in standby physically powers on over CEC even if ADB
                       or the app fails (the reliability path). Older TVs that
                       cannot run the app can be added as CEC-only (kind="cec"),
-                      keyed by their switch entity, with no ADB at all. A ready
-                      ESPHome firmware for the HDMI-CEC ESP ships in the repo
-                      under esphome/nl-alert-cec.yaml.
+                      keyed by their switch entity, with no ADB at all. The
+                      ESPHome firmware for the HDMI-CEC ESP is in its own repo,
+                      esphome-hdmi-cec-remote.
   0.34.1:             Manifest: loosen the adb-shell requirement from ==0.4.4 to
                       >=0.4.4 so hassfest stops failing (Home Assistant itself
                       depends on adb-shell, and hassfest rejects pinning a
