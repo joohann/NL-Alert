@@ -1,45 +1,233 @@
-# NL-Alert HDMI-CEC firmware voor een oudere tv zonder app.
+# NL-Alert HDMI-CEC firmware voor tv's met HDMI-CEC.
 #
-# Deze ESPHome-firmware draait op een goedkope HDMI-CEC-module met een ESP
-# (zie de README voor een voorbeeld-module). De module hangt tussen je bron en
-# de tv in de HDMI-keten en stuurt CEC-commando's. Home Assistant krijgt zo een
-# `switch`-entiteit ("TV") die de tv aan- en uitzet en op de juiste HDMI-bron
-# zet. Koppel die schakelaar in het NL-Alert-paneel onder "TV's" aan de tv:
-# bij een melding zet NL-Alert de tv dan aan, ook als die in stand-by stond.
+# Deze ESPHome-firmware draait op een HDMI-CEC-module met een ESP8266 (zie de
+# README voor een voorbeeld). Home Assistant krijgt een schakelaar die de tv aan-
+# en uitzet. Koppel die in het NL-Alert-paneel onder "TV's" aan de tv.
+#
+# De module geeft zelf geen beeld: hij kan de tv aanzetten en naar een HDMI-poort
+# schakelen, maar toont de melding niet.
 #
 # Eenmalig instellen:
-#   1. Zet in je ESPHome `secrets.yaml` de regels `wifi_ssid` en `wifi_password`.
-#   2. Pas hieronder zo nodig `device_name`, `friendly_name` en de CEC-pin aan
-#      (GPIO verschilt per module; GPIO14 werkt op een ESP8266 esp12e-board).
-#   3. Flash de module en voeg hem in Home Assistant toe via ESPHome.
+#   1. Zet HDMI-CEC aan in het menu van de tv. De naam verschilt per merk, zoals
+#      Anynet+ (Samsung), Simplink (LG), EasyLink (Philips) of Bravia Sync (Sony).
+#   2. Sluit de module met USB aan en flash dit bestand met ESPHome.
+#   3. Verbind je telefoon met het wifi-netwerk van de module ("NL-Alert CEC ...")
+#      en kies je eigen wifi. Een secrets.yaml is niet nodig.
+#   4. Voeg de module in Home Assistant toe via ESPHome.
+#      Op het IP-adres van de module staat ook een afstandsbediening als webpagina.
+#   5. Kies op de apparaatpagina bij "Bij aanzetten" wat er moet gebeuren:
+#        Alleen aanzetten  de tv gaat aan en kiest zelf een bron (standaard)
+#        HDMI 1 t/m 4      de tv schakelt daarna naar die poort
+#      De poorten gelden voor apparaten die rechtstreeks op de tv zitten, dus niet
+#      achter een receiver of soundbar.
 #
-# De CEC-adressen (0x04 = "Playback 1", physical 0x4000) passen bij een module
-# die als bron in de keten hangt. Werkt het aanzetten niet, probeer dan een
-# andere physical_address die bij jouw HDMI-poort hoort.
+# Als pakket gebruiken, met eigen instellingen per tv:
+#
+#   substitutions:
+#     device_name: tv-slaapkamer
+#     friendly_name: TV Slaapkamer
+#   packages:
+#     cec: github://joohann/NL-Alert/esphome/nl-alert-cec.yaml@main
+#   esphome:
+#     name_add_mac_suffix: false
+#   wifi:
+#     ssid: !secret wifi_ssid
+#     password: !secret wifi_password
 #
 # Vereist ESPHome 2026.11 of nieuwer (ingebouwde `hdmi_cec`-component).
 
 substitutions:
   device_name: nl-alert-cec
   friendly_name: NL-Alert CEC
+  osd_name: NL-Alert
+  # De CEC-pin verschilt per module; GPIO14 werkt op het woonkamer-board.
   cec_pin: GPIO14
+  # Namen en teksten
+  name_switch_tv: "TV"
+  name_input: "Bij aanzetten"
+  txt_power_only: "Alleen aanzetten"
+  # Beginwaarde van "Bij aanzetten": de tekst hierboven, of "HDMI 1" t/m "HDMI 4".
+  default_input: ${txt_power_only}
+  # MAC-adressen van de tv, om zijn IP-adres te tonen. Mag leeg blijven en is
+  # later in Home Assistant of op de webpagina in te vullen.
+  tv_mac_wifi: ""
+  tv_mac_lan: ""
+  name_ip_esp: "IP adress ESP"
+  name_ip_tv_wifi: "IP adress TV WIFI"
+  name_ip_tv_lan: "IP adress TV LAN"
+  name_mac_tv_wifi: "MAC adress TV WIFI"
+  name_mac_tv_lan: "MAC adress TV LAN"
+  txt_searching: "Zoeken..."
+  txt_not_found: "Niet aangesloten"
+  txt_no_mac: "Geen MAC-adres"
+  txt_bad_mac: "Ongeldig MAC-adres"
 
 esphome:
   name: ${device_name}
   friendly_name: ${friendly_name}
-  name_add_mac_suffix: false
+  # Zo krijgt elke module een eigen naam, ook met meer dan een tv in huis.
+  name_add_mac_suffix: true
+  min_version: 2026.11.0
+  includes:
+    - <lwip/etharp.h>
+    - <lwip/netif.h>
+  on_boot:
+    # Eigen afstandsbediening als webpagina, voor de standaardpagina van ESPHome
+    priority: 600
+    then:
+      - lambda: |-
+          static const char PAGE[] PROGMEM = R"HTML(<!DOCTYPE html>
+            <html><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+            <meta name="theme-color" content="#0e0d0c" media="(prefers-color-scheme:dark)"><meta name="theme-color" content="#f1ede6" media="(prefers-color-scheme:light)"><link rel="icon" href="data:,">
+            <title>${friendly_name}</title>
+            <style>
+            :root{--bg:#0e0d0c;--in:#24211e;--ink:#efe8dc;--dim:#9c9387;--gold:#d9b981;--line:#ffffff14}
+            *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+            body{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:12px;color:var(--ink);
+            background:radial-gradient(90% 60% at 50% 0,#2a241d,var(--bg) 70%) var(--bg);
+            font:13px/1.35 -apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+            main{width:264px;padding:16px;border-radius:32px;background:linear-gradient(170deg,#211e1b,#151312);
+            box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff1f,0 24px 60px #000a}
+            button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation;display:grid;place-items:center}
+            :focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+            svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+            header{display:flex;align-items:center;justify-content:space-between;padding:0 2px 0 4px}
+            h1{font-size:15px;font-weight:600;letter-spacing:.01em}
+            #st{color:var(--dim);font-size:12px}
+            .k{background:linear-gradient(#2b2724,#1f1c1a);box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff1a,0 3px 8px #0006;transition:transform .08s,color .15s}
+            .k:active,.k.hit{transform:scale(.96);color:var(--gold)}
+            #pw{width:44px;height:44px;border-radius:50%;color:var(--dim)}
+            .on #pw{color:var(--gold);box-shadow:0 0 0 1px #d9b98166,0 0 18px #d9b98140}
+            .wait #pw svg{animation:p 1s infinite alternate}@keyframes p{to{opacity:.25}}
+            #pad{position:relative;width:176px;height:176px;margin:14px auto;border-radius:50%;
+            background:radial-gradient(circle at 50% 20%,#312c28,#1b1917 75%);box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff24,0 10px 24px #0008}
+            #pad button{position:absolute;width:64px;height:56px;color:var(--dim);transition:color .12s}
+            #pad button:active,#pad .hit{color:var(--gold)}
+            #pad .u{top:0;left:56px}#pad .d{bottom:0;left:56px}#pad .l,#pad .r{width:56px;height:64px;top:56px}#pad .l{left:0}#pad .r{right:0}
+            #pad .o{inset:56px;width:64px;height:64px;border-radius:50%;color:var(--ink);font-weight:600;letter-spacing:.06em;
+            background:linear-gradient(#1a1816,#2b2724);box-shadow:0 0 0 1px #000,0 0 0 2px #d9b98138}
+            .row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+            .row .k{height:44px;border-radius:14px}
+            .vol{display:grid;grid-template-columns:1fr 56px 1fr;height:46px;margin-top:10px;border-radius:23px;overflow:hidden}
+            .vol:active{transform:none;color:inherit}.vol button:active,.vol .hit{color:var(--gold)}
+            .vol .m{border:solid var(--line);border-width:0 1px;color:var(--dim)}
+            footer{margin-top:12px;border-top:1px solid var(--line);padding-top:4px}
+            .n{display:grid;grid-template-columns:40px 1fr;align-items:center;min-height:24px;padding:0 4px}
+            .n b{font-weight:400;color:var(--dim)}.n span{text-align:right;font-variant-numeric:tabular-nums;user-select:text;-webkit-user-select:text}
+            .n span.x{color:var(--dim)}
+            #ed{width:100%;height:36px;color:var(--gold);font-size:12px}
+            form{display:none;gap:6px;padding:4px}form.v{display:grid}
+            label{color:var(--dim);font-size:12px}
+            input{width:100%;height:36px;margin-top:2px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:#0c0b0a;color:var(--ink);font:16px ui-monospace,Menlo,monospace}
+            input.bad{border-color:#d9776a}
+            #msg{color:#e59a8f;font-size:12px}#msg:empty{display:none}
+            form .k{height:38px;border-radius:12px;color:var(--gold)}
+            @media(prefers-color-scheme:light){
+            :root{--bg:#f1ede6;--in:#fff;--ink:#26211b;--dim:#665d52;--gold:#855510;--line:#0000001f}
+            body{background:radial-gradient(90% 60% at 50% 0,#fff,var(--bg) 70%) var(--bg)}
+            main{background:linear-gradient(170deg,#fff,#faf7f2);box-shadow:0 0 0 1px #0000001a,0 24px 60px #5a48302e}
+            .k{background:linear-gradient(#fff,#f1ece4);box-shadow:0 0 0 1px #00000026,0 2px 5px #0000001a}
+            .on #pw{box-shadow:0 0 0 1px #85551099,0 0 14px #d9b98199}
+            #pad{background:radial-gradient(circle at 50% 20%,#fff,#ebe5db 75%);box-shadow:0 0 0 1px #00000026,0 8px 20px #5a483026}
+            #pad .o{background:linear-gradient(#f1ece4,#fff);box-shadow:0 0 0 1px #00000026,0 0 0 3px #8555101f}
+            input{background:#fff}input.bad{border-color:#b3362a}#msg{color:#b3362a}
+            }
+            @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+            </style></head><body><main id="m">
+            <header><div><h1>${friendly_name}</h1><div id="st" role="status"></div></div>
+            <button id="pw" class="k" data-t="power"><svg viewBox="0 0 24 24"><path d="M12 3v8M6.6 6.8a8 8 0 1 0 10.8 0"/></svg></button></header>
+            <div id="pad">
+            <button class="u" data-b="TV Omhoog" data-r data-t="up"><svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg></button>
+            <button class="l" data-b="TV Links" data-r data-t="left"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+            <button class="o" data-b="TV OK" data-l="TV OK lang">OK</button>
+            <button class="r" data-b="TV Rechts" data-r data-t="right"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+            <button class="d" data-b="TV Omlaag" data-r data-t="down"><svg viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></svg></button></div>
+            <div class="row">
+            <button class="k" data-b="TV Back" data-t="back"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2" transform="translate(0 -2)"/></svg></button>
+            <button class="k" data-b="TV Home" data-t="home"><svg viewBox="0 0 24 24"><path d="m4 11 8-7 8 7v9h-5v-6H9v6H4z"/></svg></button>
+            <button class="k" data-b="Play" data-t="play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+            <button class="k" data-b="Pause" data-t="pause"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button></div>
+            <div class="k vol">
+            <button data-b="Volume -" data-r data-t="voldown"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+            <button class="m" data-b="Mute" data-t="mute"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+            <button data-b="Volume +" data-r data-t="volup"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button></div>
+            <footer><div class="n"><b>WIFI</b><span id="iw"></span></div><div class="n"><b>LAN</b><span id="il"></span></div><div class="n"><b>ESP</b><span id="ie"></span></div>
+            <button id="ed" aria-expanded="false"></button>
+            <form id="f" novalidate><label>MAC TV WIFI<input id="mw" maxlength="17" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="00:00:00:00:00:00"></label>
+            <label>MAC TV LAN<input id="ml" maxlength="17" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="00:00:00:00:00:00"></label>
+            <div id="msg" role="alert"></div><button class="k" id="sv"></button></form></footer>
+            </main><script>
+            var L={nl:{on:"Aan",off:"Uit",wait:"Bezig...",lost:"Geen verbinding",edit:"MAC-adressen wijzigen",close:"Sluiten",save:"Opslaan",bad:"Gebruik de vorm 00:00:00:00:00:00",fail:"Opslaan is niet gelukt",power:"Aan of uit",up:"Omhoog",down:"Omlaag",left:"Links",right:"Rechts",back:"Terug",home:"Home",play:"Afspelen",pause:"Pauze",voldown:"Zachter",volup:"Harder",mute:"Dempen"},
+            en:{on:"On",off:"Off",wait:"Working...",lost:"No connection",edit:"Edit MAC addresses",close:"Close",save:"Save",bad:"Use the form 00:00:00:00:00:00",fail:"Could not save",power:"Power",up:"Up",down:"Down",left:"Left",right:"Right",back:"Back",home:"Home",play:"Play",pause:"Pause",voldown:"Volume down",volup:"Volume up",mute:"Mute"}};
+            var lang=(navigator.language||"nl").slice(0,2),T=L[lang]||L.en,$=function(i){return document.getElementById(i)},M=$("m"),on=null,live=false,wt=0;
+            document.documentElement.lang=L[lang]?lang:"en";
+            document.querySelectorAll("[data-t]").forEach(function(e){e.title=T[e.dataset.t];e.setAttribute("aria-label",T[e.dataset.t])});
+            $("ed").textContent=T.edit;$("sv").textContent=T.save;
+            function show(){M.className=(on?"on":"")+(wt?" wait":"");$("pw").setAttribute("aria-pressed",!!on);$("st").textContent=!live?T.lost:wt?T.wait:on===null?"":on?T.on:T.off}
+            function post(p){return fetch("/"+p,{method:"POST"}).then(function(r){if(!r.ok)throw 0})}
+            function press(e,b){e.classList.add("hit");setTimeout(function(){e.classList.remove("hit")},140);
+            post("button/"+encodeURIComponent(b||e.dataset.b)+"/press").catch(function(){live=false;show()})}
+            var h=0;function stop(){clearTimeout(h);h=0}
+            document.querySelectorAll("[data-b]").forEach(function(e){
+            e.onclick=function(v){if(e._held){e._held=0;return}press(e)};
+            if(e.dataset.l)e.onpointerdown=function(){stop();e._held=0;h=setTimeout(function(){e._held=1;press(e,e.dataset.l)},500)};
+            if("r" in e.dataset)e.onpointerdown=function(){stop();e._held=0;h=setTimeout(function g(){e._held=1;press(e);h=setTimeout(g,350)},450)}});
+            ["pointerup","pointercancel","blur"].forEach(function(n){addEventListener(n,stop)});
+            document.addEventListener("pointerout",stop);document.oncontextmenu=function(v){if(v.target.closest("button"))v.preventDefault()};
+            $("pw").onclick=function(){clearTimeout(wt);wt=setTimeout(function(){wt=0;show()},6000);show();
+            post("switch/"+encodeURIComponent("${name_switch_tv}")+(on?"/turn_off":"/turn_on")).catch(function(){clearTimeout(wt);wt=0;live=false;show()})};
+            var K={ArrowUp:"TV Omhoog",ArrowDown:"TV Omlaag",ArrowLeft:"TV Links",ArrowRight:"TV Rechts",Enter:"TV OK",Escape:"TV Back"};
+            onkeydown=function(v){var b=K[v.key];if(!b||v.metaKey||v.ctrlKey||v.altKey||v.target.tagName=="INPUT"||(v.key=="Enter"&&v.target.tagName=="BUTTON"))return;
+            v.preventDefault();if(v.repeat&&Date.now()-(K.t||0)<350)return;K.t=Date.now();press(document.querySelector('[data-b="'+b+'"]'))};
+            var mac={mw:"",ml:""},N={mw:"${name_mac_tv_wifi}",ml:"${name_mac_tv_lan}"};
+            function ip(i,s){$(i).textContent=s;$(i).className=/^\d/.test(s)?"":"x"}
+            function open_(o){$("f").classList.toggle("v",o);$("ed").textContent=o?T.close:T.edit;$("ed").setAttribute("aria-expanded",o);$("msg").textContent="";
+            if(o)["mw","ml"].forEach(function(i){$(i).value=mac[i];$(i).className=""})}
+            $("ed").onclick=function(){open_(!$("f").classList.contains("v"))};
+            $("f").onsubmit=function(v){v.preventDefault();var ok=true,q=Promise.resolve();
+            ["mw","ml"].forEach(function(i){var x=$(i).value.trim().toLowerCase().replace(/-/g,":"),g=!x||/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(x);$(i).value=x;$(i).className=g?"":"bad";ok=ok&&g});
+            if(!ok){$("msg").textContent=T.bad;return}
+            ["mw","ml"].forEach(function(i){var x=$(i).value;if(x!=mac[i])q=q.then(function(){return post("text/"+encodeURIComponent(N[i])+"/set?value="+encodeURIComponent(x))})});
+            q.then(function(){open_(false)},function(){$("msg").textContent=T.fail})};
+            var S={"text_sensor/${name_ip_tv_wifi}":function(d){ip("iw",d.state)},"text_sensor/${name_ip_tv_lan}":function(d){ip("il",d.state)},"text_sensor/${name_ip_esp}":function(d){ip("ie",d.state)},
+            "switch/${name_switch_tv}":function(d){on=d.value===true||d.state=="ON";clearTimeout(wt);wt=0;show()}};
+            S["text/"+N.mw]=function(d){mac.mw=d.value||""};S["text/"+N.ml]=function(d){mac.ml=d.value||""};
+            var es=new EventSource("/events");es.onopen=function(){live=true;show()};es.onerror=function(){live=false;show();if(es.readyState==2)setTimeout(function(){location.reload()},5000)};
+            es.addEventListener("state",function(v){var d=JSON.parse(v.data),k=S[d.id];if(!live){live=true;show()}if(k)k(d)});show();
+            </script></body></html>)HTML";
+          class RemotePage : public AsyncWebHandler {
+           public:
+            bool canHandle(AsyncWebServerRequest *request) const override {
+              return request->method() == HTTP_GET && request->url() == "/" &&
+                     !captive_portal::global_captive_portal->is_active();  // wifi-instelpagina gaat voor
+            }
+            void handleRequest(AsyncWebServerRequest *request) override {
+              request->send(request->beginResponse(200, "text/html", (const uint8_t *) PAGE, sizeof(PAGE) - 1));
+            }
+          };
+          web_server_base::global_web_server_base->add_handler(new RemotePage());
 
 esp8266:
   board: esp12e
+  # De gekozen poort ook na stroomuitval bewaren.
+  restore_from_flash: true
 
 logger:
   level: INFO
 
+# Geen wifi-gegevens in de firmware: zonder bekend netwerk opent de module een
+# eigen netwerk met een instelpagina. Via USB kan het ook, met Improv.
 wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
+  ap: {}
 
+captive_portal:
+
+improv_serial:
+
+# Home Assistant stelt bij het toevoegen zelf een sleutel in.
 api:
+  encryption:
 
 ota:
   - platform: esphome
@@ -47,44 +235,303 @@ ota:
 web_server:
   port: 80
 
-# Ingebouwde CEC-component van ESPHome (sinds 2026.11).
 hdmi_cec:
+  id: cec
   pin: ${cec_pin}
   address: 0x04
-  physical_address: 0x4000
-  osd_name: "NL-Alert"
+  osd_name: ${osd_name}
   on_message:
-    # De tv meldt broadcast standby (afstandsbediening of ons eigen commando).
+    # Een standby-bericht: de tv gaat uit.
     - opcode: 0x36
       then:
         - switch.template.publish:
             id: tv_power
             state: false
-    # Antwoord op "Give Device Power Status".
+    # Antwoord van de tv op "Give Device Power Status":
+    # 0 = aan, 1 = stand-by, 2 = gaat aan, 3 = gaat uit.
     - opcode: 0x90
+      source: 0x0
       then:
         - lambda: |-
             if (data.size() >= 2) {
-              id(tv_power).publish_state(data[1] == 0x00);
+              id(tv_power).publish_state(data[1] == 0x00 || data[1] == 0x02);
             }
 
-# Vraag elke 30s de echte power-status op, zodat de schakelaar klopt.
+globals:
+  - id: arp_next
+    type: uint32_t
+    initial_value: "0"
+  - id: arp_host
+    type: uint16_t
+    initial_value: "1"
+
+text:
+  - platform: template
+    id: mac_wifi
+    name: ${name_mac_tv_wifi}
+    icon: mdi:wifi
+    entity_category: config
+    mode: text
+    max_length: 17
+    optimistic: true
+    restore_value: true
+    initial_value: ${tv_mac_wifi}
+    on_value:
+      # Direct opnieuw zoeken
+      - lambda: |-
+          id(ip_wifi).publish_state("${txt_searching}");
+          id(arp_host) = 1;
+          id(arp_next) = millis();
+  - platform: template
+    id: mac_lan
+    name: ${name_mac_tv_lan}
+    icon: mdi:ethernet
+    entity_category: config
+    mode: text
+    max_length: 17
+    optimistic: true
+    restore_value: true
+    initial_value: ${tv_mac_lan}
+    on_value:
+      - lambda: |-
+          id(ip_lan).publish_state("${txt_searching}");
+          id(arp_host) = 1;
+          id(arp_next) = millis();
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: ${name_ip_esp}
+      icon: mdi:ip-network
+      entity_category: diagnostic
+  - platform: template
+    id: ip_wifi
+    name: ${name_ip_tv_wifi}
+    icon: mdi:wifi
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    id: ip_lan
+    name: ${name_ip_tv_lan}
+    icon: mdi:ethernet
+    entity_category: diagnostic
+    update_interval: never
+
+# Vraag elke 30 s de echte status op, zodat de schakelaar klopt.
 interval:
   - interval: 30s
     then:
       - hdmi_cec.send: { destination: 0x0, data: [0x8F] }
 
+  # Elke 5 min het netwerk (/24) via ARP afvragen, ca. 18 s per ronde
+  - interval: 250ms
+    then:
+      - lambda: |-
+          static uint32_t found[2] = {0, 0};
+          static uint8_t missed[2] = {0, 0};
+          const uint32_t now = millis();
+          if ((int32_t)(now - id(arp_next)) < 0) return;
+          if (!network::is_connected() || netif_default == nullptr) return;
+
+          uint16_t &host = id(arp_host);
+          if (host == 1) found[0] = found[1] = 0;
+
+          // Invoer lezen: 0 = leeg, 1 = geldig, 2 = ongeldig
+          const std::string in[2] = {id(mac_wifi).state, id(mac_lan).state};
+          uint8_t mac[2][6] = {}, status[2];
+          for (int t = 0; t < 2; t++) {
+            unsigned int m[6];
+            status[t] = in[t].empty() ? 0 : 2;
+            if (in[t].size() == 17 &&
+                sscanf(in[t].c_str(), "%2x%*c%2x%*c%2x%*c%2x%*c%2x%*c%2x",
+                       &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == 6) {
+              status[t] = 1;
+              for (int b = 0; b < 6; b++) mac[t][b] = m[b];
+            }
+          }
+
+          // Antwoorden uit de ARP-tabel halen
+          for (size_t i = 0; i < ARP_TABLE_SIZE; i++) {
+            ip4_addr_t *ip; struct netif *nif; struct eth_addr *eth;
+            if (!etharp_get_entry(i, &ip, &nif, &eth)) continue;
+            for (int t = 0; t < 2; t++)
+              if (status[t] == 1 && memcmp(eth->addr, mac[t], 6) == 0)
+                found[t] = ip4_addr_get_u32(ip);
+          }
+
+          // 4 adressen per keer afvragen
+          const uint32_t own = ip4_addr_get_u32(netif_ip4_addr(netif_default));
+          for (int n = 0; n < 4 && host <= 254; n++, host++) {
+            ip4_addr_t a;
+            a.addr = (own & lwip_htonl(0xFFFFFF00)) | lwip_htonl(host);
+            if (a.addr != own) etharp_request(netif_default, &a);
+          }
+          if (host <= 254) return;
+          if (host++ < 263) return;  // nog ruim 2 s wachten op late antwoorden
+
+          // Ronde klaar: resultaat tonen
+          text_sensor::TextSensor *out[2] = {id(ip_wifi), id(ip_lan)};
+          for (int t = 0; t < 2; t++) {
+            char buf[32];
+            if (status[t] == 0) {
+              strcpy(buf, "${txt_no_mac}");
+            } else if (status[t] == 2) {
+              strcpy(buf, "${txt_bad_mac}");
+            } else if (found[t] != 0) {
+              const uint8_t *o = (const uint8_t *) &found[t];
+              snprintf(buf, sizeof(buf), "%u.%u.%u.%u", o[0], o[1], o[2], o[3]);
+              missed[t] = 0;
+            } else {
+              // Een gemiste ronde negeren als er al een IP stond
+              if (isdigit(out[t]->state.c_str()[0]) && missed[t]++ == 0) continue;
+              strcpy(buf, "${txt_not_found}");
+            }
+            if (out[t]->state != buf) out[t]->publish_state(buf);
+          }
+          host = 1;
+          id(arp_next) = now + 300000;
+
+select:
+  - platform: template
+    id: tv_input
+    name: ${name_input}
+    icon: mdi:hdmi-port
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    options:
+      # De volgorde telt: positie 0 is alleen aanzetten, positie N is HDMI N.
+      - ${txt_power_only}
+      - "HDMI 1"
+      - "HDMI 2"
+      - "HDMI 3"
+      - "HDMI 4"
+    initial_option: ${default_input}
+    on_value:
+      # HDMI N heeft CEC-adres N.0.0.0; 0xFFFF betekent "geen adres".
+      - lambda: |-
+          id(cec).set_physical_address(i == 0 ? 0xFFFF : (uint16_t) (i << 12));
+
 switch:
   - platform: template
-    name: "TV"
     id: tv_power
+    name: ${name_switch_tv}
+    icon: mdi:television
     optimistic: false
+    # Niets sturen bij het opstarten: standaard zou elke herstart de tv uitzetten.
+    restore_mode: DISABLED
     turn_on_action:
-      # Image View On, even wachten, dan Active Source op onze physical address.
+      # Image View On: zet de tv aan.
       - hdmi_cec.send: { destination: 0x0, data: [0x04] }
-      - delay: 2500ms
-      - hdmi_cec.send: { destination: 0x0, data: [0x82, 0x40, 0x00] }
       - switch.template.publish: { id: tv_power, state: true }
+      - delay: 2500ms
+      # Active Source: hoort volgens de CEC-standaard naar alle apparaten (0xF).
+      - lambda: |-
+          const uint16_t address = id(cec).get_physical_address();
+          if (address != 0xFFFF) {
+            id(cec).send(0xF, {0x82, (uint8_t) (address >> 8), (uint8_t) (address & 0xFF)});
+          }
     turn_off_action:
+      # Standby, plus de uit-toets voor tv's die Standby negeren.
       - hdmi_cec.send: { destination: 0x0, data: [0x36] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x6C] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
       - switch.template.publish: { id: tv_power, state: false }
+
+button:
+  - platform: template
+    name: "TV Home"
+    on_press:
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x09] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
+
+  - platform: template
+    name: "TV Back"
+    on_press:
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x0D] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
+
+  - platform: template
+    name: "TV Omhoog"
+    on_press:
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x01] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
+
+  - platform: template
+    name: "TV Omlaag"
+    on_press:
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x02] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
+
+  - platform: template
+    name: "TV Links"
+    on_press:
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x03] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
+
+  - platform: template
+    name: "TV Rechts"
+    on_press:
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x04] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
+
+  - platform: template
+    name: "TV OK"
+    on_press:
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x00] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
+
+  # Lang drukken: CEC herhaalt "ingedrukt" binnen 550 ms, daarna loslaten
+  - platform: template
+    name: "TV OK lang"
+    on_press:
+      - repeat:
+          count: 4
+          then:
+            - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x00] }
+            - delay: 300ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
+
+  - platform: template
+    name: "Volume +"
+    on_press:
+      - hdmi_cec.send: { destination: 0x5, data: [0x44, 0x41] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x5, data: [0x45] }
+
+  - platform: template
+    name: "Volume -"
+    on_press:
+      - hdmi_cec.send: { destination: 0x5, data: [0x44, 0x42] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x5, data: [0x45] }
+
+  - platform: template
+    name: "Mute"
+    on_press:
+      - hdmi_cec.send: { destination: 0x5, data: [0x44, 0x43] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x5, data: [0x45] }
+
+  - platform: template
+    name: "Play"
+    on_press:
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x44] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }
+
+  - platform: template
+    name: "Pause"
+    on_press:
+      - hdmi_cec.send: { destination: 0x0, data: [0x44, 0x46] }
+      - delay: 150ms
+      - hdmi_cec.send: { destination: 0x0, data: [0x45] }

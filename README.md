@@ -43,7 +43,7 @@ Custom integration die actieve NL-Alert waarschuwingen ophaalt en doorgeeft aan 
 **Notificaties en TV**
 - Kritieke notificaties: iOS critical alert en Android alarm-stream. Voor toestellen die de alarm-stream negeren (veel Samsungs) is er per toestel een gesproken variant.
 - Android TV-app: installeert en koppelt zich via ADB vanuit de tab TV's, en opent bij een melding vanzelf schermvullend op de tv.
-- Oudere tv's: koppel per tv een HDMI-CEC-module; de integratie zet de tv dan zelf aan en op de juiste bron, ook als ADB of de app hapert.
+- Oudere tv's: koppel per tv een HDMI-CEC-module; de integratie zet de tv dan zelf aan, ook als ADB of de app hapert.
 
 **Paneel met kaart**
 - Landelijk overzicht, geschiedenis met locatie, slepen, zoomen en dubbelklikken. De kaartlaag is instelbaar: OpenStreetMap, Esri, of je eigen tegel-URL.
@@ -80,7 +80,7 @@ Elke instelling zit in één scherm, verdeeld over een rail: speakers, alarmgelu
 Een melding hoort ook op de tv. Twee manieren, naast elkaar te gebruiken, beide in te stellen in de tab **TV's** van het paneel:
 
 - **Android TV**: Home Assistant installeert de NL-Alert-app via ADB en opent hem schermvullend bij een melding. Daarna keert de tv terug naar wat je keek. Geen app-winkel nodig.
-- **Oudere tv zonder app**: koppel een HDMI-CEC-module. Bij een melding zet NL-Alert de tv via die module aan en op de juiste bron. Dit loopt buiten de app om, dus het werkt ook als ADB of de app hapert. Een Android TV mag die CEC-schakelaar ook krijgen, zodat de tv eerst fysiek aangaat en de app daarna in beeld komt.
+- **Oudere tv zonder app**: koppel een HDMI-CEC-module. Bij een melding zet NL-Alert de tv via die module aan, en als je wilt op een vaste HDMI-poort. De module geeft zelf geen beeld, dus de melding verschijnt niet op deze tv. Dit loopt buiten de app om, dus het werkt ook als ADB of de app hapert. Een Android TV mag die CEC-schakelaar ook krijgen, zodat de tv eerst fysiek aangaat en de app daarna in beeld komt.
 
 <p align="center">
   <img src="docs/tv-app-alert.png" width="430" alt="De NL-Alert-app op een Android TV toont een melding schermvullend, met de tekst links en het getroffen gebied op een kaart rechts">
@@ -92,8 +92,8 @@ Eenmalig op een Android TV: zet onder **Ontwikkelaarsopties** zowel `USB-foutops
 
 ### Hardware voor oudere tv's
 
-- **HDMI-CEC-module (ESP)**: [voorbeeld op AliExpress](https://nl.aliexpress.com/item/1005009725684108.html). De module hangt in de HDMI-keten en stuurt CEC-commando's.
-- **Firmware**: flash [`esphome/nl-alert-cec.yaml`](esphome/nl-alert-cec.yaml) met ESPHome (vereist ESPHome 2026.11 of nieuwer). De module levert daarna een `switch`-entiteit die je in de tab TV's als CEC-schakelaar aan de tv koppelt.
+- **HDMI-CEC-module (ESP)**: [voorbeeld op AliExpress](https://nl.aliexpress.com/item/1005009725684108.html). De module stuurt CEC-commando's naar de tv. De tv moet HDMI-CEC ondersteunen en het moet aanstaan in het tv-menu, bijvoorbeeld als Anynet+, Simplink, EasyLink of Bravia Sync.
+- **Firmware**: flash [`esphome/nl-alert-cec.yaml`](esphome/nl-alert-cec.yaml) via USB met ESPHome (vereist ESPHome 2026.11 of nieuwer). Verbind daarna je telefoon met het wifi-netwerk van de module en kies je eigen wifi. In Home Assistant krijg je een `switch`-entiteit, die je in de tab TV's als CEC-schakelaar aan de tv koppelt. Met `Bij aanzetten` kies je of de tv alleen aangaat of ook naar HDMI 1 t/m 4 schakelt. Op het IP-adres van de module staat een afstandsbediening voor de tv als webpagina.
 
 ## Installatie
 
@@ -181,7 +181,7 @@ A Home Assistant custom integration that fetches active NL-Alert warnings and pa
 **Notifications and TV**
 - Critical notifications: iOS critical alert and the Android alarm stream. For devices that ignore the alarm stream (many Samsungs) there is a per-device spoken variant.
 - Android TV app: installs and pairs itself over ADB from the TVs tab, and opens full-screen on the TV when an alert fires.
-- Older TVs: attach an HDMI-CEC module per TV; the integration then powers the set on and selects the right input itself, even when ADB or the app fails.
+- Older TVs: attach an HDMI-CEC module per TV; the integration then powers the set on itself, even when ADB or the app fails.
 
 **Panel with a map**
 - National overview, history with location, drag, zoom and double-click. The map layer is configurable: OpenStreetMap, Esri, or your own tile URL.
@@ -218,7 +218,7 @@ Every setting lives in one screen, split over a rail: speakers, alarm sound, voi
 An alert belongs on the TV too. Two ways, usable side by side, both set up in the **TVs** tab of the panel:
 
 - **Android TV**: Home Assistant installs the NL-Alert app over ADB and opens it full-screen when an alert fires. Afterwards the TV returns to what you were watching. No app store needed.
-- **Older TV without an app**: attach an HDMI-CEC module. On an alert NL-Alert powers the TV on through that module and selects the right input. This runs outside the app, so it keeps working even when ADB or the app fails. An Android TV may carry that CEC switch too, so the set physically powers on first and the app then appears.
+- **Older TV without an app**: attach an HDMI-CEC module. On an alert NL-Alert powers the TV on through that module and, if you want, switches it to a fixed HDMI port. The module has no picture of its own, so the alert does not appear on this TV. This runs outside the app, so it keeps working even when ADB or the app fails. An Android TV may carry that CEC switch too, so the set physically powers on first and the app then appears.
 
 <p align="center">
   <img src="docs/tv-app-alert.png" width="430" alt="The NL-Alert app on an Android TV showing an alert full-screen, with the text on the left and the affected area on a map on the right">
@@ -230,8 +230,8 @@ One-off on an Android TV: under **Developer options** turn on both `USB debuggin
 
 ### Hardware for older TVs
 
-- **HDMI-CEC module (ESP)**: [example on AliExpress](https://nl.aliexpress.com/item/1005009725684108.html). The module sits in the HDMI chain and sends CEC commands.
-- **Firmware**: flash [`esphome/nl-alert-cec.yaml`](esphome/nl-alert-cec.yaml) with ESPHome (requires ESPHome 2026.11 or later). The module then exposes a `switch` entity that you attach as the CEC switch to the TV in the TVs tab.
+- **HDMI-CEC module (ESP)**: [example on AliExpress](https://nl.aliexpress.com/item/1005009725684108.html). The module sends CEC commands to the TV. The TV must support HDMI-CEC and have it enabled in its menu, for example as Anynet+, Simplink, EasyLink or Bravia Sync.
+- **Firmware**: flash [`esphome/nl-alert-cec.yaml`](esphome/nl-alert-cec.yaml) over USB with ESPHome (requires ESPHome 2026.11 or later). Then connect your phone to the module's Wi-Fi network and pick your own Wi-Fi. Home Assistant gets a `switch` entity that you attach as the CEC switch to the TV in the TVs tab. Use `Bij aanzetten` (when turning on) to choose between power on only (`Alleen aanzetten`) and switching to HDMI 1 to 4. The module's IP address serves a remote control for the TV as a web page.
 
 ## Installation
 
