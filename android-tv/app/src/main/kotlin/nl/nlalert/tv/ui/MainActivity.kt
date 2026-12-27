@@ -3,14 +3,18 @@ package nl.nlalert.tv.ui
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import nl.nlalert.tv.R
+import nl.nlalert.tv.config.AppConfig
 import nl.nlalert.tv.data.Alert
 import nl.nlalert.tv.data.Prefs
 import nl.nlalert.tv.databinding.ActivityMainBinding
+import nl.nlalert.tv.net.AlertAnswer
 import nl.nlalert.tv.net.HaRest
 import nl.nlalert.tv.net.Provisioning
 
@@ -24,7 +28,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: Prefs
     private lateinit var rest: HaRest
+    private val handler = Handler(Looper.getMainLooper())
     private var checking = false
+
+    /** Set while Home Assistant's launch still has to be answered. */
+    private var fromHomeAssistant = false
+    private var testId: String? = null
+
+    /** The alert already shown, so dismissing it does not bring it right back. */
+    private var shownKey: String? = null
     private var disclaimerLaunched = false
     private lateinit var disclaimerLauncher: ActivityResultLauncher<Intent>
 
@@ -34,6 +46,11 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         prefs = Prefs(this)
         rest = HaRest(prefs)
+        // Only a fresh launch counts; a restored screen has been answered.
+        if (savedInstanceState == null) {
+            fromHomeAssistant = intent.getBooleanExtra(AppConfig.EXTRA_FROM_HA, false)
+            testId = intent.getStringExtra(AppConfig.EXTRA_TEST_ID)
+        }
 
         // Shown once when Home Assistant auto-paired the TV (the QR flow gates
         // the disclaimer itself); acknowledging it here records consent.
@@ -79,7 +96,10 @@ class MainActivity : AppCompatActivity() {
             binding.btnSettings.setOnClickListener {
                 startActivity(Intent(this, SettingsActivity::class.java))
             }
-            fetchAndShow()
+            if (!checking) {
+                checking = true
+                fetchAndShow(AppConfig.FETCH_ATTEMPTS)
+            }
         } else {
             binding.imgStatus.visibility = View.GONE
             binding.tvStatus.text = getString(R.string.status_not_configured)
@@ -94,22 +114,55 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Pull the current alert from HA; open the alert screen if one is live. */
-    private fun fetchAndShow() {
-        if (checking) return
-        checking = true
-        rest.loadCurrentAlert { alert ->
-            checking = false
-            if (alert != null && !isFinishing) {
-                startActivity(
-                    Intent(this, AlertActivity::class.java).putExtra(Alert.EXTRA, alert)
-                )
+    private fun fetchAndShow(attemptsLeft: Int) {
+        rest.loadCurrentAlert(testId) { answer ->
+            if (isFinishing || isDestroyed) return@loadCurrentAlert
+            when (answer) {
+                is AlertAnswer.Active -> {
+                    checking = false
+                    show(answer.alert)
+                }
+                AlertAnswer.Quiet -> checking = false
+                AlertAnswer.Failed ->
+                    if (attemptsLeft > 1) {
+                        handler.postDelayed(
+                            { fetchAndShow(attemptsLeft - 1) }, AppConfig.FETCH_RETRY_MS
+                        )
+                    } else {
+                        checking = false
+                        showUnreachable()
+                    }
             }
         }
     }
 
+    private fun show(alert: Alert) {
+        val key = alert.id ?: alert.message
+        if (key == shownKey) return
+        shownKey = key
+        testId = null
+        startActivity(Intent(this, AlertActivity::class.java).putExtra(Alert.EXTRA, alert))
+        // Opened by Home Assistant: step aside, so closing the alert returns to
+        // whatever was on the TV instead of to this screen.
+        if (fromHomeAssistant) finish()
+    }
+
+    /** Never claim "no alerts" when we could not ask. */
+    private fun showUnreachable() {
+        binding.imgStatus.visibility = View.GONE
+        binding.tvStatus.text = getString(R.string.status_unreachable)
+        binding.tvHint.text = getString(R.string.main_hint_unreachable)
+        binding.tvHint.visibility = View.VISIBLE
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
     private fun showPreview() {
         val sample = Alert(
-            id = "preview",
+            id = Alert.PREVIEW_ID,
             message = getString(R.string.preview_message),
             type = "test",
             scope = "national",

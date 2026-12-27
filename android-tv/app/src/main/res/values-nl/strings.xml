@@ -9,6 +9,8 @@
     <string name="status_watching">Luistert op meldingen</string>
     <string name="status_not_configured">Nog niet ingesteld</string>
     <string name="status_no_alerts">Geen actieve meldingen</string>
+    <string name="status_unreachable">Home Assistant is niet bereikbaar</string>
+    <string name="main_hint_unreachable">Deze tv kan nu niet controleren op meldingen. Controleer het netwerk of koppel opnieuw via de instellingen.</string>
     <string name="main_hint_configured">Deze tv toont een melding fullscreen zodra er een binnenkomt.</string>
     <string name="main_hint_setup">Scan een QR-code met je telefoon om deze tv aan Home Assistant te koppelen.</string>
     <string name="btn_settings">Instellingen</string>

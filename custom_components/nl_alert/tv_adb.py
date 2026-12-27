@@ -25,7 +25,13 @@ import os
 import re
 import socket
 
-from .const import TV_ADB_PORT, TV_APP_MAIN_ACTIVITY, TV_APP_PACKAGE
+from .const import (
+    TV_ADB_PORT,
+    TV_APP_MAIN_ACTIVITY,
+    TV_APP_PACKAGE,
+    TV_EXTRA_FROM_HA,
+    TV_EXTRA_TEST_ID,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -301,11 +307,22 @@ class TvAdb:
         """Wake the screen. KEYCODE_WAKEUP only wakes; it never sleeps a TV."""
         await self.shell("input keyevent KEYCODE_WAKEUP")
 
-    async def launch_app(self) -> None:
-        """Bring the NL-Alert app to the foreground."""
-        out = await self.shell(
-            f"am start -a android.intent.action.MAIN -n {TV_APP_MAIN_ACTIVITY}"
+    async def launch_app(self, test_id: str | None = None) -> None:
+        """Open the NL-Alert app and have it look for an alert.
+
+        ``--activity-clear-top`` matters: without it, starting an app that is
+        already on screen does nothing, and a new alert would go unseen.
+        ``test_id`` asks the app to show that test alert.
+        """
+        command = (
+            f"am start -a android.intent.action.MAIN -n {TV_APP_MAIN_ACTIVITY} "
+            f"--activity-clear-top --ez {TV_EXTRA_FROM_HA} true"
         )
+        if test_id is not None:
+            if not re.fullmatch(r"[0-9a-f]+", test_id):  # it goes into a shell
+                raise TvAdbError("invalid test id")
+            command += f" --es {TV_EXTRA_TEST_ID} {test_id}"
+        out = await self.shell(command)
         if out and "Error" in out:
             raise TvAdbError(f"launch failed: {out.strip()}")
 
@@ -323,6 +340,7 @@ class TvAdb:
         mac: str | None = None,
         wait_s: float = 25.0,
         poll_s: float = 1.5,
+        test_id: str | None = None,
     ) -> None:
         """Wake the TV (Wake-on-LAN when ``mac`` is known), connect, open the app.
 
@@ -354,6 +372,6 @@ class TvAdb:
         try:
             await self.wake()
             await asyncio.sleep(2.0)
-            await self.launch_app()
+            await self.launch_app(test_id)
         finally:
             await self.close()

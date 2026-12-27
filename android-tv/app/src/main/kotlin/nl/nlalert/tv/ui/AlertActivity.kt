@@ -1,5 +1,6 @@
 package nl.nlalert.tv.ui
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -14,7 +15,9 @@ import nl.nlalert.tv.config.AppConfig
 import nl.nlalert.tv.data.Alert
 import nl.nlalert.tv.data.Prefs
 import nl.nlalert.tv.databinding.ActivityAlertBinding
+import nl.nlalert.tv.net.AlertAnswer
 import nl.nlalert.tv.net.HaRest
+import nl.nlalert.tv.util.IsoTime
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.overlay.Marker
@@ -29,12 +32,14 @@ class AlertActivity : AppCompatActivity() {
     private lateinit var rest: HaRest
     private val handler = Handler(Looper.getMainLooper())
     private val attentionTone by lazy { AttentionTone(this) }
-    private var isPreview = false
 
     private val poll = object : Runnable {
         override fun run() {
-            rest.isActive { active ->
-                if (!active) finish() else handler.postDelayed(this, POLL_MS)
+            rest.loadCurrentAlert { answer ->
+                // Only a clear "it is over" closes the alert; a hiccup in the
+                // network must not take a warning off the screen.
+                if (answer == AlertAnswer.Quiet) finish()
+                else if (!isDestroyed) handler.postDelayed(this, POLL_MS)
             }
         }
     }
@@ -51,19 +56,28 @@ class AlertActivity : AppCompatActivity() {
         val alert = (intent.getSerializableExtra(Alert.EXTRA) as? Alert) ?: run {
             finish(); return
         }
-        isPreview = alert.id == "preview"
 
         bind(alert)
         binding.btnDismiss.setOnClickListener { finish() }
         binding.btnDismiss.requestFocus()
 
         scheduleTimeout(alert)
-        if (prefs.soundEnabled) attentionTone.play()
+        if (prefs.soundEnabled && !alert.silent) attentionTone.play()
 
-        // Close as soon as Home Assistant reports the alert is over. A preview
-        // has nothing to poll, so it just runs out its timeout.
-        if (!isPreview) handler.postDelayed(poll, POLL_MS)
+        // Close as soon as Home Assistant reports the alert is over. A test or
+        // preview has nothing to poll, so it just runs out its timeout.
+        if (!isExample(alert)) handler.postDelayed(poll, POLL_MS)
     }
+
+    /** A newer alert (or a test) while one is on screen: start over with it. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recreate()
+    }
+
+    private fun isExample(alert: Alert) =
+        alert.id == Alert.PREVIEW_ID || alert.seconds != null
 
     private fun bind(alert: Alert) {
         binding.tvScope.text = scopeBadge(alert)
@@ -110,32 +124,18 @@ class AlertActivity : AppCompatActivity() {
 
     private fun formatTime(iso: String?): String {
         if (iso.isNullOrBlank()) return nowLabel()
-        return try {
-            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault())
-            val d = parser.parse(iso.take(19)) ?: return iso
-            SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(d)
-        } catch (e: Exception) {
-            iso
-        }
+        val start = IsoTime.parse(iso) ?: return iso
+        return SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(start)
     }
 
     private fun nowLabel(): String =
         SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(System.currentTimeMillis())
 
     private fun scheduleTimeout(alert: Alert) {
-        val millis = stopInMillis(alert.stopAt) ?: (AppConfig.FALLBACK_ALERT_MINUTES * 60_000L)
+        val millis = alert.seconds?.times(1_000L)
+            ?: IsoTime.parse(alert.stopAt)?.let { it.time - System.currentTimeMillis() }
+            ?: (AppConfig.FALLBACK_ALERT_MINUTES * 60_000L)
         handler.postDelayed({ finish() }, millis.coerceIn(5_000L, 6 * 60 * 60_000L))
-    }
-
-    private fun stopInMillis(iso: String?): Long? {
-        if (iso.isNullOrBlank()) return null
-        return try {
-            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault())
-            val stop = parser.parse(iso.take(19)) ?: return null
-            stop.time - System.currentTimeMillis()
-        } catch (e: Exception) {
-            null
-        }
     }
 
     private fun turnScreenOn() {

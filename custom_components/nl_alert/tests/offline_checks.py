@@ -133,6 +133,20 @@ stub(
     ActiveConnection=object,
 ).__path__ = []
 
+
+
+class _FakeView:
+    """HomeAssistantView's two reply helpers, returning what they were given."""
+
+    def json(self, result, status_code=200):
+        return status_code, result
+
+    def json_message(self, message, status_code=200):
+        return int(status_code), {"message": message}
+
+
+stub("homeassistant.components.http", HomeAssistantView=_FakeView)
+
 package = types.ModuleType("nl_alert_under_test")
 package.__path__ = [COMPONENT]
 sys.modules["nl_alert_under_test"] = package
@@ -889,6 +903,7 @@ class _FakeHass:
         self.auth = _FakeHass._Auth()
         self.states = _FakeStates()
         self.services = _FakeServices()
+        self.data = {}
 
     async def _run(self, func, *args):
         return func(*args)
@@ -1141,6 +1156,7 @@ finally:
     tv_ws.tv_adb.TvAdb = _orig_tvadb
 
 
+
 # ── Result ────────────────────────────────────────────────────────────────────
 
 print()
@@ -1149,4 +1165,169 @@ if failures:
     for failure in failures:
         print(failure)
     sys.exit(1)
+# ── The alert the TV shows, and the silent test (0.35.0) ─────────────────────
+tv_alert = sys.modules["nl_alert_under_test.tv_alert"]
+tv_view = sys.modules["nl_alert_under_test.tv_view"]
+_const = sys.modules["nl_alert_under_test.const"]
+
+_local = {"id": "L", "message": "lokaal", "type": "alert", "scope": "local",
+          "stop_at": "2026-12-27T12:00:00Z"}
+_national = {"id": "N", "message": "landelijk", "type": "alert", "scope": "national"}
+_far = {"id": "F", "message": "ver weg", "type": "alert", "scope": "elsewhere"}
+_feed_test = {"id": "T", "message": "test", "type": "test", "scope": "elsewhere"}
+
+
+def _current_id(active):
+    found = tv_alert.current_alert({"active": active})
+    return found and found["id"]
+
+
+check("the TV shows a local alert before a newer national one",
+      _current_id([_national, _local]), "L")
+check("the TV shows a national alert", _current_id([_far, _national]), "N")
+check("the TV shows a test from the feed", _current_id([_far, _feed_test]), "T")
+check("the TV ignores an alert elsewhere", _current_id([_far]), None)
+check("the TV survives missing data", tv_alert.current_alert(None), None)
+
+
+class _FakeCoordinator:
+    latitude, longitude = 52.0, 5.0
+
+    def __init__(self, active):
+        self.data = {"active": active}
+
+
+class _FakeRequest:
+    def __init__(self, **query):
+        self.query = query
+
+
+def _view_get(hass, **query):
+    return _run(tv_view.NLAlertTvView(hass).get(_FakeRequest(**query)))
+
+
+check("the TV endpoint needs a login", tv_view.NLAlertTvView.requires_auth, True)
+check("an unloaded integration is an error, not 'no alert'",
+      _view_get(_FakeHass())[0], 503)
+
+_vh = _FakeHass()
+_vh.data[_const.DOMAIN] = {"entry": _FakeCoordinator([])}
+check("no alert is an explicit empty answer", _view_get(_vh), (200, {"alert": None}))
+check("an unknown test id shows nothing",
+      _view_get(_vh, test="abc"), (200, {"alert": None}))
+
+_loud = tv_view.tv_tests(_vh).start()
+check("a test sounds the alarm by default",
+      _view_get(_vh, test=_loud.test_id)[1]["alert"]["silent"], False)
+tv_view.tv_tests(_vh).finish(_loud)
+
+_t = tv_view.tv_tests(_vh).start(silent=True)
+_shown = _view_get(_vh, test=_t.test_id)[1]["alert"]
+check("a silent test alert is silent, short and marked as a test",
+      (_shown["silent"], _shown["seconds"], _shown["type"], _shown["test"]),
+      (True, 30, "test", True))
+check("a test alert is centred on home",
+      (_shown["latitude"], _shown["longitude"]), (52.0, 5.0))
+check("fetching the test is noticed", _t.fetched.is_set(), True)
+
+_vh.data[_const.DOMAIN] = {"entry": _FakeCoordinator([_local])}
+_real = _view_get(_vh, test=_t.test_id)[1]["alert"]
+check("a real alert wins over a running test, with its sound",
+      (_real["id"], _real["silent"], _real["seconds"], _real["stop_at"]),
+      ("L", False, None, "2026-12-27T12:00:00Z"))
+_vh.data[_const.DOMAIN] = {"entry": _FakeCoordinator([])}
+tv_view.tv_tests(_vh).finish(_t)
+check("a finished test shows nothing any more",
+      _view_get(_vh, test=_t.test_id), (200, {"alert": None}))
+
+
+# The launch command itself.
+class _ShellTv(tv_ws.tv_adb.TvAdb):
+    def __init__(self):
+        self.commands = []
+
+    async def shell(self, command, **kw):
+        self.commands.append(command)
+        return "Starting: Intent"
+
+
+_shell_tv = _ShellTv()
+_run(_shell_tv.launch_app())
+_run(_shell_tv.launch_app("ab12"))
+check("a real alert restarts an app that is already open",
+      "--activity-clear-top" in _shell_tv.commands[0], True)
+check("a real alert carries no test id", "test_id" in _shell_tv.commands[0], False)
+check("a test passes its id",
+      _shell_tv.commands[1].endswith("--es test_id ab12"), True)
+try:
+    _run(_shell_tv.launch_app("a; reboot"))
+    _refused = False
+except tv_ws.tv_adb.TvAdbError:
+    _refused = True
+check("a test id cannot carry a shell command", _refused, True)
+
+
+# The panel command, with a TV that does or does not fetch.
+class _FetchingTv(_FakeTvAdb):
+    fetches = True
+    hass = None
+    test_id = None
+    silent = None
+
+    async def present_alert(self, *, mac=None, test_id=None):
+        _FetchingTv.test_id = test_id
+        if self.fetches and test_id:
+            _, reply = await tv_view.NLAlertTvView(self.hass).get(
+                _FakeRequest(test=test_id))
+            _FetchingTv.silent = reply["alert"]["silent"]
+
+
+def _panel_test(app_version, fetches, **extra):
+    hass = _FetchingTv.hass = _FakeHass()
+    hass.data[_const.DOMAIN] = {"entry": _FakeCoordinator([])}
+    _FetchingTv.fetches, _FetchingTv.test_id = fetches, None
+    tv = tv_store.StoredTv(host="1.2.3.4", name="Tv", app_version=app_version)
+    saved = (tv_ws._first_entry, tv_ws._stored, tv_ws.prepare_signer,
+             tv_ws.tv_adb.TvAdb, tv_ws.TV_TEST_FETCH_TIMEOUT)
+    tv_ws._first_entry = lambda hass: _entry
+    tv_ws._stored = lambda entry: [tv]
+    tv_ws.prepare_signer = _signer
+    tv_ws.tv_adb.TvAdb = _FetchingTv
+    tv_ws.TV_TEST_FETCH_TIMEOUT = 0.05
+    try:
+        conn = _FakeConn()
+        _run(tv_ws.ws_tv_test(hass, conn, {"id": 1, "host": "1.2.3.4", **extra}))
+        return conn, hass
+    finally:
+        (tv_ws._first_entry, tv_ws._stored, tv_ws.prepare_signer,
+         tv_ws.tv_adb.TvAdb, tv_ws.TV_TEST_FETCH_TIMEOUT) = saved
+
+
+_c, _h = _panel_test(_const.TV_APP_VERSION, True)
+check("the test succeeds once the TV fetched it", _c.result,
+      {"success": True, "shown": True})
+check("the panel's Test has sound", _FetchingTv.silent, False)
+_panel_test(_const.TV_APP_VERSION, True, silent=True)
+check("the panel's silent test has none", _FetchingTv.silent, True)
+check("the test is cleaned up afterwards", tv_view.tv_tests(_h)._running, {})
+_c, _h = _panel_test(_const.TV_APP_VERSION, False)
+check("a TV that does not fetch is reported",
+      bool(_c.error and "niet opgehaald" in _c.error[1]), True)
+_c, _h = _panel_test("0.2.0", True)
+check("an older app is only opened, and says so",
+      (_c.result, _FetchingTv.test_id), ({"success": True, "shown": False}, None))
+
+# Both sides must agree on the path and the launch extras.
+_app_config = os.path.join(
+    COMPONENT, "..", "..", "android-tv/app/src/main/kotlin/nl/nlalert/tv/config/AppConfig.kt"
+)
+if os.path.isfile(_app_config):  # absent in an installed copy
+    with open(_app_config, encoding="utf-8") as _handle:
+        _kt = _handle.read()
+    check("the app and the integration use the same names",
+          all(f'"{v}"' in _kt for v in (
+              _const.TV_ALERT_URL, _const.TV_EXTRA_FROM_HA, _const.TV_EXTRA_TEST_ID)),
+          True)
+
+
 print(f"all {passed} checks passed")

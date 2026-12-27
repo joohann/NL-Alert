@@ -3,9 +3,8 @@ package nl.nlalert.tv.data
 import java.io.Serializable
 
 /**
- * A single alert to show on the TV. Built from the integration's
- * `nl_alert_new_alert` event, enriched with the monitored location so the map
- * can centre on home.
+ * A single alert to show on the TV, as the integration hands it over, including
+ * the monitored location so the map can centre on home.
  */
 data class Alert(
     val id: String?,
@@ -16,6 +15,10 @@ data class Alert(
     val stopAt: String?,
     val latitude: Double?,
     val longitude: Double?,
+    /** Never play the alarm, whatever the TV's own sound setting says. */
+    val silent: Boolean = false,
+    /** Close after this many seconds, without asking Home Assistant again. */
+    val seconds: Long? = null,
 ) : Serializable {
 
     /** `local`, `national` and `test` decide how urgent the banner reads. */
@@ -24,5 +27,6 @@ data class Alert(
 
     companion object {
         const val EXTRA = "nl.nlalert.tv.ALERT"
+        const val PREVIEW_ID = "preview"
     }
 }

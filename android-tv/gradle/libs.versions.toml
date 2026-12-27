@@ -1,4 +1,5 @@
 [versions]
+junit = "4.13.2"
 agp = "8.11.1"
 kotlin = "1.9.24"
 coreKtx = "1.13.1"
@@ -11,6 +12,7 @@ zxing = "3.5.3"
 nanohttpd = "2.3.1"
 
 [libraries]
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-lifecycle-service = { group = "androidx.lifecycle", name = "lifecycle-service", version.ref = "lifecycle" }

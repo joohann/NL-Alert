@@ -5,19 +5,22 @@ NL-Alert house style, with a live OpenStreetMap of your area and an optional
 alarm sound.
 
 It is a viewer for the [NL-Alert Home Assistant integration](../README.md).
-Home Assistant is the trigger: an automation wakes the TV and starts this app
-the moment an alert fires; the app then reads the current alert from Home
-Assistant and puts it on screen.
+Home Assistant is the trigger: the integration wakes the TV and starts this app
+the moment an alert fires; the app then asks the integration for the current
+alert and puts it on screen.
 
 ## How it works
 
-1. The integration fires `nl_alert_new_alert` when an alert matters for your
-   location.
-2. A Home Assistant automation turns the Android TV on and launches this app
-   over ADB (`am start`).
-3. On launch the app reads `binary_sensor.nl_alert_local_active` and
-   `sensor.nl_alert_latest_local` over the HA REST API, and shows the alert
-   full screen. It closes itself when the sensor goes back to `off`.
+1. When an alert matters for your location, the integration turns the Android TV
+   on and launches this app over ADB (`am start`).
+2. On launch the app asks the integration which alert to show
+   (`/api/nl_alert/tv_alert`, with the login it got when it was paired) and
+   shows it full screen. It closes itself when the alert is over.
+
+**Test** in the TVs tab of the panel takes the same route with an example alert:
+marked TEST and gone after 30 seconds. **Test stil** does the same without the
+alarm. The panel reports it when
+the TV did not fetch the alert. This needs integration 0.35.0 and app 0.3.0.
 
 Nothing from the payload is ever executed; it is only shown.
 
@@ -60,10 +63,8 @@ Pairing is done by scanning a QR code, so nothing is typed on the remote:
    The TV never holds a hand-typed token, and the access token is refreshed
    automatically.
 
-Under **Settings** you can see which server is paired, **Pair again**, pick the
-**Alert sensor / Message sensor** (defaults `binary_sensor.nl_alert_local_active`
-and `sensor.nl_alert_latest_local`), toggle the **Sound**, and toggle the
-**Map**.
+Under **Settings** you can see which server is paired, **Pair again**, toggle the
+**Sound**, and toggle the **Map**.
 
 Use **Preview alert** on the main screen to see exactly how an alert looks
 without waiting for one.

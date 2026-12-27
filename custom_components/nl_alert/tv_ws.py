@@ -14,7 +14,7 @@ Commands (all admin-only except tv_list):
   nl_alert/tv_add     → download APK, install on the TV, auto-pair, remember it
   nl_alert/tv_update  → reinstall the pinned APK, refresh the stored version
   nl_alert/tv_remove  → forget a TV (does not uninstall the app)
-  nl_alert/tv_test    → wake the TV and open the app, to verify pairing
+  nl_alert/tv_test    → wake the TV and show a test alert, with or without sound
   nl_alert/tv_pair    → (re)pair a known TV over ADB without reinstalling
 
 Auto-pairing mints an OAuth refresh token on the owner account and writes it
@@ -44,8 +44,10 @@ from .const import (
     TV_KIND_ANDROID,
     TV_KIND_CEC,
     TV_OAUTH_CLIENT_ID,
+    TV_TEST_FETCH_TIMEOUT,
 )
 from . import tv_adb, tv_apk, tv_store
+from .tv_view import tv_tests
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -463,11 +465,18 @@ async def ws_tv_remove(hass: HomeAssistant, connection, msg) -> None:
     {
         vol.Required("type"): "nl_alert/tv_test",
         vol.Required("host"): vol.All(str, vol.Length(min=3, max=64)),
+        vol.Optional("silent", default=False): bool,
     }
 )
 @websocket_api.async_response
 async def ws_tv_test(hass: HomeAssistant, connection, msg) -> None:
-    """Wake the TV and open the app, exactly as an alert would."""
+    """Wake the TV and show a test alert, the way a real one arrives.
+
+    It sounds the alarm like a real alert, unless ``silent`` is set.
+
+    Succeeds only once the app has fetched the alert, so a TV that opens the
+    app but cannot read Home Assistant is reported instead of passing.
+    """
     entry = _first_entry(hass)
     if entry is None:
         connection.send_error(msg["id"], "not_found", "NL-Alert is niet ingesteld")
@@ -479,6 +488,8 @@ async def ws_tv_test(hass: HomeAssistant, connection, msg) -> None:
         connection.send_error(msg["id"], "not_found", "Deze tv is niet bekend")
         return
 
+    # None: a CEC-only TV has no app, so there is no alert to show.
+    shown: bool | None = None
     try:
         # CEC first (both kinds): a set in standby powers on over CEC even when
         # ADB is unreachable, which is the whole point of the CEC path.
@@ -487,7 +498,27 @@ async def ws_tv_test(hass: HomeAssistant, connection, msg) -> None:
         if not existing.is_cec_only:
             signer = await prepare_signer(hass)
             tv = tv_adb.TvAdb(host, signer=signer)
-            await tv.present_alert(mac=existing.mac or None)
+            if tv_apk.update_available(existing.app_version, TV_APP_VERSION):
+                # An older app knows no test alert; opening it is all we can do.
+                await tv.present_alert(mac=existing.mac or None)
+                shown = False
+            else:
+                tests = tv_tests(hass)
+                test = tests.start(silent=msg.get("silent", False))
+                try:
+                    await tv.present_alert(
+                        mac=existing.mac or None, test_id=test.test_id
+                    )
+                    shown = await tests.wait_fetched(test, TV_TEST_FETCH_TIMEOUT)
+                finally:
+                    tests.finish(test)
+                if not shown:
+                    raise tv_adb.TvAdbError(
+                        "De app is geopend, maar heeft de testmelding niet "
+                        "opgehaald. Kijk of de tv nog om een bevestiging vraagt "
+                        "en probeer het opnieuw. Helpt dat niet, kies dan "
+                        "'Koppel opnieuw'."
+                    )
     except (tv_adb.TvAdbError, tv_apk.TvApkError) as err:
         _LOGGER.warning("NL-Alert: testing TV %s failed: %s", host, err)
         _send_adb_error(connection, msg["id"], err)
@@ -497,7 +528,7 @@ async def ws_tv_test(hass: HomeAssistant, connection, msg) -> None:
         _send_unexpected(connection, msg["id"], err)
         return
 
-    connection.send_result(msg["id"], {"success": True})
+    connection.send_result(msg["id"], {"success": True, "shown": shown})
 
 
 @websocket_api.require_admin

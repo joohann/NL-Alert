@@ -11,6 +11,8 @@
     <string name="status_watching">Watching for alerts</string>
     <string name="status_not_configured">Not set up yet</string>
     <string name="status_no_alerts">No active alerts</string>
+    <string name="status_unreachable">Home Assistant cannot be reached</string>
+    <string name="main_hint_unreachable">This TV cannot check for alerts right now. Check the network, or pair again in the settings.</string>
     <string name="main_hint_configured">This TV shows an alert full screen the moment one comes in.</string>
     <string name="main_hint_setup">Scan a QR code with your phone to connect this TV to Home Assistant.</string>
     <string name="btn_settings">Settings</string>

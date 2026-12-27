@@ -65,6 +65,7 @@ from .panel import (
     async_remove_panel,
 )
 from .siren_test import SirenTestScheduler, async_holiday_entity
+from .tv_view import async_register_tv_view
 from .websocket import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -94,6 +95,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     async_register_websocket_commands(hass)
+    async_register_tv_view(hass)
     # Before the panel: the sidebar entry asks for "nlalert:nl-alert".
     await async_register_icons(hass)
     # NOT removed first: async_register_panel re-registers only when the

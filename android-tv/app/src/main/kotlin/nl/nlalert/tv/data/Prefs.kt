@@ -2,7 +2,6 @@ package nl.nlalert.tv.data
 
 import android.content.Context
 import androidx.core.content.edit
-import nl.nlalert.tv.config.AppConfig
 
 /**
  * Thin typed wrapper over SharedPreferences. The app pairs with Home Assistant
@@ -43,16 +42,6 @@ class Prefs(context: Context) {
     var accessExpiry: Long
         get() = sp.getLong(KEY_EXPIRY, 0L)
         set(v) = sp.edit { putLong(KEY_EXPIRY, v) }
-
-    var binarySensor: String
-        get() = sp.getString(KEY_BINARY_SENSOR, AppConfig.DEFAULT_BINARY_SENSOR)
-            ?.ifBlank { AppConfig.DEFAULT_BINARY_SENSOR } ?: AppConfig.DEFAULT_BINARY_SENSOR
-        set(v) = sp.edit { putString(KEY_BINARY_SENSOR, v.trim()) }
-
-    var latestSensor: String
-        get() = sp.getString(KEY_LATEST_SENSOR, AppConfig.DEFAULT_LATEST_SENSOR)
-            ?.ifBlank { AppConfig.DEFAULT_LATEST_SENSOR } ?: AppConfig.DEFAULT_LATEST_SENSOR
-        set(v) = sp.edit { putString(KEY_LATEST_SENSOR, v.trim()) }
 
     /** Play an alarm sound through the TV while an alert is on screen. */
     var soundEnabled: Boolean
@@ -95,8 +84,6 @@ class Prefs(context: Context) {
         private const val KEY_ACCESS = "access_token"
         private const val KEY_REFRESH = "refresh_token"
         private const val KEY_EXPIRY = "access_expiry"
-        private const val KEY_BINARY_SENSOR = "binary_sensor"
-        private const val KEY_LATEST_SENSOR = "latest_sensor"
         private const val KEY_SOUND = "sound_enabled"
         private const val KEY_MAP = "map_enabled"
         private const val KEY_DISCLAIMER = "disclaimer_accepted"

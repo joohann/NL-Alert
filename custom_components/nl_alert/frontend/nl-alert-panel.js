@@ -4010,6 +4010,7 @@ class NlAlertPanel extends HTMLElement {
       badge = `<span class="tv-badge ok">Actueel</span>`;
       acts =
         `<button data-tv-test="${escapeHtml(host)}">Test</button>` +
+        `<button data-tv-test="${escapeHtml(host)}" data-silent>Test stil</button>` +
         `<button data-tv-pair="${escapeHtml(host)}">Koppel opnieuw</button>` +
         `<button class="danger" data-tv-remove="${escapeHtml(host)}">Verwijderen</button>`;
     }
@@ -4076,7 +4077,7 @@ class NlAlertPanel extends HTMLElement {
     list
       .querySelectorAll("[data-tv-test]")
       .forEach((b) =>
-        b.addEventListener("click", () => this._tvTest(b.dataset.tvTest))
+        b.addEventListener("click", () => this._tvTest(b.dataset.tvTest, b.hasAttribute("data-silent")))
       );
     list
       .querySelectorAll("[data-tv-update]")
@@ -4219,13 +4220,19 @@ class NlAlertPanel extends HTMLElement {
     }
   }
 
-  async _tvTest(host) {
+  async _tvTest(host, silent = false) {
     this._tvBusy[host] = "Testen";
     this._tvFeedback = null;
     this._tvRepaint();
     try {
-      await this._hass.callWS({ type: "nl_alert/tv_test", host });
-      this._tvFeedback = { kind: "ok", text: "Testmelding naar de tv gestuurd." };
+      const res = await this._hass.callWS({ type: "nl_alert/tv_test", host, silent });
+      let text = "De tv is aangezet.";
+      if (res.shown === true) {
+        text = "De tv heeft de testmelding opgehaald. Hij verdwijnt na 30 seconden vanzelf.";
+      } else if (res.shown === false) {
+        text = "De app is geopend. Werk de app bij om ook een testmelding te tonen.";
+      }
+      this._tvFeedback = { kind: "ok", text };
     } catch (err) {
       this._tvFeedback = { kind: "error", text: this._tvErrText(err) };
     } finally {

@@ -33,6 +33,14 @@ Changelog:
                       >=0.4.4 so hassfest stops failing (Home Assistant itself
                       depends on adb-shell, and hassfest rejects pinning a
                       package core also ships).
+  0.35.0:             The TV app now asks the integration which alert to show
+                      (tv_alert.py, tv_view.py) instead of reading entities by
+                      a fixed entity_id. Those ids depend on the language and on
+                      renames, so on many installs no alert was ever shown.
+                      National alerts now reach the TV too. The TV test shows a
+                      test alert over that same route, with or without
+                      sound, and reports whether the TV fetched it. TVs are launched at the start
+                      of an alert, not after the announcement. App 0.3.0.
 """
 from __future__ import annotations
 
@@ -186,11 +194,22 @@ TV_ADB_PORT = 5555
 # Home Assistant downloads this exact asset from the project's GitHub release
 # and installs it; a TV running an older versionName is offered the update.
 # Bumping the app is a one-line change here (plus the matching release upload).
-TV_APP_VERSION = "0.2.0"
+TV_APP_VERSION = "0.3.0"
 TV_APK_URL_TEMPLATE = (
     "https://github.com/joohann/NL-Alert/releases/download/"
     "tv-v{version}/nl-alert-tv-{version}.apk"
 )
+
+# Where the app fetches the alert to show, and the launch extras it understands.
+# The app has the same names in its AppConfig.kt.
+TV_ALERT_URL = f"/api/{DOMAIN}/tv_alert"
+TV_EXTRA_FROM_HA = "from_home_assistant"
+TV_EXTRA_TEST_ID = "test_id"
+
+# A test alert closes by itself after this long, and the TV has this long to
+# fetch it once the app is open.
+TV_TEST_SECONDS = 30
+TV_TEST_FETCH_TIMEOUT = 25.0
 
 # entry.options key: list of stored-TV dicts (see tv_store.StoredTv).
 CONF_TVS = "tvs"

@@ -7,11 +7,16 @@ package nl.nlalert.tv.config
  */
 object AppConfig {
 
-    /** Default entity whose state tells us an alert covers this location. */
-    const val DEFAULT_BINARY_SENSOR = "binary_sensor.nl_alert_local_active"
+    /** Where the integration answers which alert to show (TV_ALERT_URL there). */
+    const val ALERT_PATH = "/api/nl_alert/tv_alert"
 
-    /** Default sensor carrying the latest local alert's full message. */
-    const val DEFAULT_LATEST_SENSOR = "sensor.nl_alert_latest_local"
+    /** Launch extras Home Assistant passes (TV_EXTRA_... in the integration). */
+    const val EXTRA_FROM_HA = "from_home_assistant"
+    const val EXTRA_TEST_ID = "test_id"
+
+    /** A TV fresh out of standby may not reach Home Assistant right away. */
+    const val FETCH_ATTEMPTS = 5
+    const val FETCH_RETRY_MS = 3_000L
 
     /** How long the fullscreen alert stays up when the feed gives no stop time. */
     const val FALLBACK_ALERT_MINUTES = 15L

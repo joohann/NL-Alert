@@ -1548,6 +1548,10 @@ async def async_dispatch_alert(
 
     results: list[dict[str, str]] = []
 
+    # Right away and alongside the rest: the sound and the announcement can
+    # take a minute, and the TV should not wait for them.
+    tv_task = asyncio.ensure_future(_async_launch_tvs(hass, options))
+
     # Ahead of the speaker block: a siren is not a media player, and the
     # block below does nothing at all when no speakers are configured.
     results.extend(await _async_trigger_sirens(hass, options))
@@ -1565,7 +1569,7 @@ async def async_dispatch_alert(
         results.extend(await _async_speak(hass, options, full_message))
 
     results.extend(await _async_notify(hass, options, title, message))
-    results.extend(await _async_launch_tvs(hass, options))
+    results.extend(await tv_task)
 
     if has_errors(results):
         _LOGGER.error("NL-Alert dispatch had errors: %s", error_summary(results))

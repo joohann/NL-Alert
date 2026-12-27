@@ -42,7 +42,7 @@ Custom integration die actieve NL-Alert waarschuwingen ophaalt en doorgeeft aan 
 
 **Notificaties en TV**
 - Kritieke notificaties: iOS critical alert en Android alarm-stream. Voor toestellen die de alarm-stream negeren (veel Samsungs) is er per toestel een gesproken variant.
-- Android TV-app: installeert en koppelt zich via ADB vanuit de tab TV's, en opent bij een melding vanzelf schermvullend op de tv.
+- Android TV-app: installeert en koppelt zich via ADB vanuit de tab TV's, en opent bij een melding vanzelf schermvullend op de tv. Met **Test** zie en hoor je een voorbeeldmelding, met **Test stil** alleen het beeld.
 - Oudere tv's: koppel per tv een HDMI-CEC-module; de integratie zet de tv dan zelf aan, ook als ADB of de app hapert.
 
 **Paneel met kaart**
@@ -180,7 +180,7 @@ A Home Assistant custom integration that fetches active NL-Alert warnings and pa
 
 **Notifications and TV**
 - Critical notifications: iOS critical alert and the Android alarm stream. For devices that ignore the alarm stream (many Samsungs) there is a per-device spoken variant.
-- Android TV app: installs and pairs itself over ADB from the TVs tab, and opens full-screen on the TV when an alert fires.
+- Android TV app: installs and pairs itself over ADB from the TVs tab, and opens full-screen on the TV when an alert fires. **Test** shows an example alert with the alarm, **Test stil** shows it without sound.
 - Older TVs: attach an HDMI-CEC module per TV; the integration then powers the set on itself, even when ADB or the app fails.
 
 **Panel with a map**
